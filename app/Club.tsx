@@ -1,0 +1,293 @@
+"use client";
+
+import { useState, useEffect, useMemo } from "react";
+import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import { Board, Tools } from "./Board";
+import { enableAudio, soundMove } from "./sounds";
+import { Avatar } from "./Art";
+import { gameOver, replay, turn, type Step } from "../lib/chess";
+import { useClub } from "./useClub";
+import { Access } from "./Access";
+import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
+import { Game } from "./Game";
+import { AlertPrompt, Settings, useAlerts } from "./Notifications";
+
+function Practice({ sound }: { sound: boolean }) {
+  const [steps, set] = useState<Step[]>([]);
+  const [flipped, flip] = useState(false);
+  const board = useMemo(() => replay(steps), [steps]);
+  const end = gameOver(board);
+  return (
+    <section className="board-wrap practice">
+      <Board
+        board={board}
+        last={steps.at(-1)}
+        flipped={flipped}
+        enabled={!end}
+        onMove={(step, capture) => {
+          if (sound) {
+            enableAudio();
+            soundMove(capture);
+          }
+          set([...steps, step]);
+        }}
+      />
+      <div className="practice-row">
+        <div>
+          <strong>Practice board</strong>
+          <span>
+            <i className={board.turn()} />
+            {end || (board.turn() === "w" ? "White" : "Black") + " to move"}
+            {!end && board.isCheck() ? " · Check" : ""}
+          </span>
+        </div>
+        <Tools
+          undo={() => set(steps.slice(0, -1))}
+          reset={() => set([])}
+          empty={!steps.length}
+          flip={() => flip(!flipped)}
+        />
+      </div>
+    </section>
+  );
+}
+
+export default function Club({ remembered }: { remembered: boolean }) {
+  const [sound, toggle] = useState(true);
+  const { data, busy, loading, offline, error, setError, sync, refresh, result, setResult, timeOffset } =
+    useClub(remembered, sound);
+  const [tab, go] = useState<"Play" | "Leaderboard" | "History">("Play");
+  const [review, reviewing] = useState(false);
+  const [guestPractice, practice] = useState(false);
+  const [modal, show] = useState<"profile" | "alerts">();
+  const alerts = useAlerts(data);
+  const match = data?.match;
+  const live = match?.status === "active";
+  const game = live ? match : result;
+  const toMove = live ? match[turn(match)] : undefined;
+  const myTurn = !!toMove && toMove === data?.me;
+  useEffect(() => {
+    const status = myTurn ? "Your move" : toMove && toMove + " to move";
+    document.title = status ? status + " · Knight Club" : "Knight Club";
+  }, [myTurn, toMove]);
+  useEffect(() => {
+    toggle(localStorage.getItem("sound") !== "off");
+    function open(event: MessageEvent) {
+      if (event.data?.type === "test-received") return;
+      if (event.data?.type === "game-update") {
+        refresh();
+        return;
+      }
+      go("Play");
+      show(undefined);
+      refresh();
+    }
+    function audio() {
+      if (localStorage.getItem("sound") !== "off") enableAudio();
+    }
+    document.addEventListener("pointerdown", audio, { once: true });
+    navigator.serviceWorker?.addEventListener("message", open);
+    return () => {
+      navigator.serviceWorker?.removeEventListener("message", open);
+      document.removeEventListener("pointerdown", audio);
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (match?.id || result?.id) {
+      go("Play");
+      if (match?.id) reviewing(false);
+      if (live) show(undefined);
+      window.scrollTo(0, 0);
+    }
+  }, [match?.id, result?.id, live]);
+  useEffect(() => {
+    if (error && data) {
+      const timer = setTimeout(() => setError(""), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [error, data, setError]);
+  const actions = data && { data, busy, send: sync };
+  const navigate = (page: typeof tab) => {
+    if (review && page !== "Play") setResult(undefined);
+    go(page);
+    window.scrollTo(0, 0);
+  };
+  const icon = sound ? <Volume2 /> : <VolumeX />;
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <button
+            className="brand"
+            onClick={() => {
+              navigate("Play");
+              practice(false);
+            }}
+          >
+            <img src="/knight.svg" width="42" height="42" alt="" />
+            Knight Club
+          </button>
+          {data && (
+            <nav>
+              {(["Play", "Leaderboard", "History"] as const).map((name, i) => {
+                const Icon = [Swords, Trophy, History][i];
+                return (
+                  <button
+                    key={name}
+                    aria-current={tab === name ? "page" : undefined}
+                    className={name === "Play" && myTurn && tab !== "Play" ? "turn-link" : undefined}
+                    onClick={() => navigate(name)}
+                  >
+                    <Icon size={19} />
+                    {name === "Play" && live && tab !== "Play"
+                      ? myTurn
+                        ? "Your move"
+                        : "Resume"
+                      : name}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          <div className="actions">
+            {!data && (
+              <button className="mobile-toggle" onClick={() => practice(!guestPractice)}>
+                {guestPractice ? (
+                  <>
+                    <LogIn size={17} />
+                    Sign in
+                  </>
+                ) : (
+                  <>
+                    <ChessKnight size={18} />
+                    Practice
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              className="icon sound"
+              title={sound ? "Mute sounds" : "Enable sounds"}
+              aria-label={sound ? "Mute sounds" : "Enable sounds"}
+              onClick={() => {
+                toggle(!sound);
+                localStorage.setItem("sound", !sound ? "on" : "off");
+                if (!sound) {
+                  enableAudio();
+                  soundMove();
+                }
+              }}
+            >
+              {icon}
+            </button>
+            {data && (
+              <>
+                <button
+                  className="icon game-bell"
+                  title="Game alerts"
+                  aria-label="Game alerts"
+                  onClick={() => show("alerts")}
+                >
+                  <Bell />
+                  {alerts.attention && <span className="bell-count">1</span>}
+                </button>
+                <button className="profile-btn" aria-label="Profile" onClick={() => show("profile")}>
+                  <Avatar name={data.me} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+      {loading ? (
+        <div className="loader" aria-label="Loading" />
+      ) : !data || !actions ? (
+        <main className={"play guest" + (guestPractice ? " guest-practice" : "")}>
+          <Practice sound={sound} />
+          <Access
+            busy={busy}
+            error={error}
+            clear={() => setError("")}
+            login={(code) => {
+              if (sound) enableAudio();
+              return sync({ action: "login", code });
+            }}
+          />
+        </main>
+      ) : tab === "Leaderboard" ? (
+        <Leaderboard data={data} />
+      ) : tab === "History" ? (
+        <main className="archive">
+          <GameHistory
+            data={data}
+            open={async (g) => {
+              reviewing(true);
+              await sync({ action: "review", id: g.id });
+              go("Play");
+            }}
+          />
+        </main>
+      ) : game ? (
+        <Game
+          key={game.id}
+          {...actions}
+          game={game}
+          sound={sound}
+          offset={timeOffset}
+          review={review}
+          close={() => {
+            setResult(undefined);
+            if (review) navigate("History");
+            reviewing(false);
+          }}
+        />
+      ) : (
+        <main className="play lobby">
+          <Practice sound={sound} />
+          <div className="rail">
+            {match ? <Invitation key={match.id} {...actions} /> : <NewGame {...actions} />}
+            <AlertPrompt alerts={alerts} open={() => show("alerts")} />
+            <Standings data={data} more={() => navigate("Leaderboard")} />
+          </div>
+        </main>
+      )}
+      {data && (error || offline) && (
+        <div role="alert" className="toast">
+          {error || "Reconnecting…"}
+          <button
+            className="icon"
+            onClick={() => {
+              setError("");
+              refresh();
+            }}
+            aria-label="Dismiss"
+          >
+            <X />
+          </button>
+        </div>
+      )}
+      {data && modal && (
+        <Settings
+          alerts={alerts}
+          viewGame={() => {
+            setResult(undefined);
+            navigate("Play");
+            show(undefined);
+          }}
+          data={data}
+          profile={modal === "profile"}
+          close={() => show(undefined)}
+          logout={async (sub) => {
+            const ok = await sync({ action: "logout", sub });
+            if (ok) {
+              practice(false);
+              navigate("Play");
+              reviewing(false);
+            }
+            return ok;
+          }}
+        />
+      )}
+    </>
+  );
+}

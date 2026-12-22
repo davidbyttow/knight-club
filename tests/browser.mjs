@@ -1,0 +1,177 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+// Only run against the local database. The test plays a real game.
+const url = "http://127.0.0.1:" + (process.env.PORT || "3000");
+assert.match(process.env.PORT || "3000", /^\d+$/);
+assert.equal(new URL(process.env.DATABASE_URL).searchParams.get("host"), process.cwd() + "/.private");
+const browser = await chromium.launch();
+const pages = [],
+  errors = [];
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const button = (p, name) => p.getByRole("button", { name, exact: true }).first();
+async function shot(page, name) {
+  await page.screenshot({ path: ".private/" + name + ".png", fullPage: true });
+}
+async function sign(player, link = url, mobile = false) {
+  const ctx = await browser.newContext({
+    viewport: mobile ? { width: 393, height: 852 } : { width: 1440, height: 900 },
+    hasTouch: mobile,
+    isMobile: mobile,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(13000);
+  p.on("pageerror", (e) => {
+    console.log("ERROR", e.message);
+    errors.push(e.message);
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error") console.log("console", m.text().slice(0, 160));
+  });
+  p.on("response", async (r) => {
+    if (r.url().includes("/api/club") && r.status() !== 200)
+      console.log("API", r.status(), (await r.text()).slice(0, 145));
+  });
+  p.on("websocket", (ws) => {
+    ws.on("framereceived", (m) => {
+      if (String(m.payload).includes('"refresh"')) console.log(player, "realtime");
+    });
+  });
+  await p.addInitScript(() => {
+    window.played = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer) window.played.push(Math.max(...this.buffer.getChannelData(0).map(Math.abs)));
+      return start.apply(this, args);
+    };
+  });
+  pages.push(p);
+  await p.goto(link);
+  await p.waitForTimeout(650);
+  for (const n of process.env[player + "_CODE"]) await button(p, n)[mobile ? "tap" : "click"]();
+  await button(p, "Profile").waitFor();
+  return p;
+}
+async function move(p, a, b, drag = false) {
+  const from = p.locator('[data-square="' + a + '"]'),
+    dest = p.locator('[data-square="' + b + '"]');
+  const name = await from.getAttribute("aria-label");
+  if (drag) {
+    const s = await from.boundingBox(),
+      e = await dest.boundingBox();
+    await p.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(e.x + e.width / 2, e.y + e.height / 2, { steps: 8 });
+    await shot(p, "drag");
+    await p.mouse.up();
+  } else {
+    await from.click();
+    await p.locator('[data-square="' + b + '"].target, [data-square="' + b + '"].capture').waitFor();
+    await dest.click();
+  }
+  await p.locator('[aria-label="' + b + " " + name.slice(3) + '"]').waitFor();
+  await pause(300);
+  console.log(a, b, "ok");
+}
+try {
+  const d = await sign("DAVID");
+  await button(d, "Challenge Carlos").waitFor();
+  await move(d, "e2", "e4", true);
+  await move(d, "a7", "a6");
+  await move(d, "e4", "e5");
+  await move(d, "d7", "d5");
+  await move(d, "e5", "d6"); // En passant lands on an empty square.
+  const practice = await d.evaluate(() => window.played);
+  assert.equal(practice.length, 5);
+  assert.ok(practice[4] > 2 * practice[0] && practice[4] < 1);
+  await button(d, "Mute sounds").click();
+  await move(d, "e7", "e6");
+  assert.equal(await d.evaluate(() => window.played.length), 5);
+  await button(d, "Enable sounds").click();
+  await d.evaluate(() => {
+    window.played = [];
+  });
+  await button(d, "Reset board").click();
+  await d.getByRole("button", { name: /5 min/ }).click();
+  await button(d, "Challenge Carlos").click();
+  await button(d, "Copy link").click();
+  const link = await d.evaluate(() => navigator.clipboard.readText());
+  assert.ok(link.startsWith(url + "/?match="));
+  await shot(d, "invite");
+  const c = await sign("CARLOS", link, true);
+  await shot(c, "join");
+  await button(c, "Accept challenge").tap();
+  await Promise.all([button(c, "Offer draw").waitFor(), button(d, "Offer draw").waitFor()]);
+  const state = await (await d.request.get(url + "/api/club")).json();
+  console.log("active", state.match.status, state.match.mode, state.match.w);
+
+  const [white, black] = state.match.w === "David" ? [d, c] : [c, d];
+  const assertTurn = async (active, other) => {
+    await active.locator(".turn-badge.mine").waitFor();
+    await other.locator(".turn-badge:not(.mine)").waitFor();
+    await active.waitForFunction(() => document.title.startsWith("Your move"));
+    assert.match(await other.title(), /to move · Knight Club/);
+  };
+  await assertTurn(white, black);
+  await button(black, "History").click();
+  await move(white, "e2", "e4");
+  await button(black, "Your move").click();
+  await assertTurn(black, white);
+  await white.evaluate(() =>
+    Object.defineProperty(document, "hidden", { value: true, configurable: true }),
+  );
+  await move(black, "e7", "e5", true);
+  await assertTurn(white, black);
+  await white.evaluate(() => delete document.hidden);
+  await shot(d, "playing");
+  await shot(c, "mobileplay");
+  await move(white, "d1", "h5");
+  await assertTurn(black, white);
+  await move(black, "b8", "c6");
+  await assertTurn(white, black);
+  await move(white, "f1", "c4");
+  await assertTurn(black, white);
+  await move(black, "g8", "f6");
+  await assertTurn(white, black);
+  await move(white, "h5", "f7"); // Qxf7#
+  await Promise.all([button(d, "Rematch").waitFor(), button(c, "Rematch").waitFor()]);
+  for (const p of [d, c]) {
+    assert.equal(await p.locator(".turn-badge").count(), 0);
+    assert.equal(await p.title(), "Knight Club");
+    const sounds = await p.evaluate(() => window.played);
+    assert.equal(sounds.length, 7, "exactly one sound per move");
+    assert.ok(sounds[6] > 2 * sounds[0], "checkmating capture clicks on both boards");
+  }
+  await shot(c, "end");
+  await button(c, "Previous").tap();
+  await c.locator('[aria-label="h5 White queen"]').waitFor();
+  await button(d, "Leaderboard").click();
+  await d.getByLabel("Rank players by").selectOption("time");
+  await d.getByText("Fastest win", { exact: true }).last().waitFor();
+  await shot(d, "scores");
+  await button(d, "History").click();
+  await shot(d, "history");
+  await d.locator(".record").first().click();
+  await button(d, "Back to history").waitFor();
+  await button(d, "Back to history").click();
+  await button(c, "Rematch").tap();
+  await button(d, "Decline").waitFor();
+  await button(c, "Cancel challenge").tap();
+  await button(d, "Challenge Carlos").waitFor();
+  await button(d, "Jason").click();
+  await button(d, "Challenge Jason").click();
+  const j = await sign("JASON", url, true);
+  await button(j, "Decline").tap();
+  await button(d, "Challenge Carlos").waitFor();
+  await button(j, "Profile").tap();
+  await button(j, "Sign out").tap();
+  await button(j, "0").waitFor();
+  assert.equal(errors.length, 0);
+  console.log("all browser scenarios passed");
+} catch (e) {
+  console.log(e.message.slice(0, 950));
+  for (let i = 0; i < pages.length; i++) await shot(pages[i], "err" + i);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

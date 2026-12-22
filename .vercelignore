@@ -1,0 +1,12 @@
+.env*
+.private
+supabase
+tests
+*.tsbuildinfo
+node_modules
+.next
+.git
+
+scripts
+README.md
+AGENTS.md

@@ -1,0 +1,10 @@
+node_modules
+.next
+.vercel
+.env*
+!.env.example
+.private
+*.tsbuildinfo
+next-env.d.ts
+supabase/.temp
+.DS_Store

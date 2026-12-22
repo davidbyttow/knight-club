@@ -1,0 +1,207 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import postgres from "postgres";
+import {
+  type Command,
+  type Match,
+  type Summary,
+  type Player,
+  type ClubData,
+  players,
+  opponent,
+  actionPlayer,
+  turn,
+} from "./chess";
+import { challenge, ClubError, expire, play } from "./rules";
+import { supabaseCA } from "./ca";
+
+let connection: ReturnType<typeof postgres> | undefined;
+export function database() {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new ClubError("The database hasn't been configured.", 503);
+  return (connection ??= postgres(url, {
+    prepare: false,
+    max: 3,
+    idle_timeout: 20,
+    connect_timeout: 8,
+    ...(url.includes(".pooler.supabase.com")
+      ? { ssl: { ca: supabaseCA, rejectUnauthorized: true } }
+      : {}),
+  }));
+}
+function sign(value: string) {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) throw new ClubError("Sign-in isn't configured.", 503);
+  return createHmac("sha256", secret).update(value).digest("hex");
+}
+export const cookie = "knight_session";
+export const lifetime = 90 * 86400;
+export function sessionToken(me: Player) {
+  const payload = me + "." + (Date.now() + lifetime * 1000);
+  return payload + "." + sign("session:" + payload);
+}
+export function session(value?: string) {
+  if (!value) return;
+  const [name, expires, mac] = value.split(".");
+  if (
+    !players.includes(name as Player) ||
+    !(Number(expires) > Date.now()) ||
+    !/^[0-9a-f]{64}$/.test(mac)
+  )
+    return;
+  if (timingSafeEqual(Buffer.from(mac), Buffer.from(sign("session:" + name + "." + expires))))
+    return name as Player;
+}
+export async function authenticate(code: string, ip: string) {
+  if (typeof code !== "string" || !/^\d{4}$/.test(code)) throw new ClubError("Enter four digits.");
+  const codes = players.map((p) => process.env[p.toUpperCase() + "_CODE"]);
+  if (new Set(codes).size !== players.length || codes.some((c) => !c || !/^\d{4}$/.test(c))) {
+    throw new ClubError("Sign-in isn't configured.", 503);
+  }
+  const sql = database();
+  const bucket = sign("login:" + ip);
+  await sql`delete from knight_club.attempts where expires < now()`;
+  const counts = await sql`
+    insert into knight_club.attempts as a (bucket, tries, expires)
+    values ('club', 1, now() + interval '10 minutes'), (${bucket}, 1, now() + interval '10 minutes')
+    on conflict (bucket) do update set tries = a.tries + 1 returning bucket, tries`;
+  if (counts.some((c) => c.tries > (c.bucket === "club" ? 45 : 8))) {
+    throw new ClubError("Too many tries. Try again in 10 minutes.", 429);
+  }
+  const matches = codes.map((c) => timingSafeEqual(Buffer.from(c!), Buffer.from(code)));
+  const me = players[matches.indexOf(true)];
+  if (!me) throw new ClubError("Incorrect code. Try again.", 401);
+  await sql`delete from knight_club.attempts where bucket = ${bucket}`;
+  return me;
+}
+
+export function realtime() {
+  const url = process.env.SUPABASE_URL,
+    key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (url && key) return { url, key, topic: "club-" + sign("refresh").slice(0, 32) };
+}
+export type Notice = {
+  target: Player;
+  id: string;
+  isTurn: boolean;
+  title: string;
+  body: string;
+  ply: number;
+  expires: number;
+};
+
+export function noticeFor(game: Match, action: Command["action"]): Notice | undefined {
+  const target = actionPlayer(game);
+  if (!target) return;
+  const other = opponent(game, target);
+  const base = { target, id: game.id, ply: game.moves.length };
+  if (action === "challenge" && game.status === "waiting") {
+    return {
+      ...base,
+      isTurn: false,
+      title: other + " challenged you",
+      body: game.mode + " blitz · Tap to join the game.",
+      expires: game.created + 1800000,
+    };
+  }
+  if (action === "accept" && game.status === "ready") {
+    // The challenger opens the board to start the clock. Combine acceptance
+    // and the first turn when the challenger plays White.
+    return {
+      ...base,
+      isTurn: target === game.w,
+      title: target === game.w ? "Your move" : other + " is ready",
+      body:
+        other +
+        " accepted your " +
+        game.mode +
+        " challenge. Tap to start as " +
+        (target === game.w ? "White." : "Black."),
+      expires: Date.now() + 1800000,
+    };
+  }
+  if (
+    game.status !== "active" ||
+    !(action === "move" || (action === "start" && target !== game.creator))
+  )
+    return;
+  const last = game.moves.at(-1);
+  return {
+    ...base,
+    isTurn: true,
+    title: "Your move",
+    body: last
+      ? other + " played " + last.san + ". Tap to return to the board."
+      : other + " is ready. You play White.",
+    expires: game.since + game.clock[turn(game)],
+  };
+}
+
+export async function club(me: Player, cmd?: Command) {
+  const db = database();
+  let changed = false;
+  const data = await db.begin(async (sql) => {
+    // All three players share one small lobby. Serialize creation, acceptance,
+    // moves and flag falls so no concurrent request can overwrite a result.
+    await sql`select pg_advisory_xact_lock(51841662)`;
+    const open = await sql<
+      { game: Match }[]
+    >`select game from knight_club.matches where status <> 'finished'`;
+    const now = Date.now();
+    let match: Match | null = null;
+    let review: Match | undefined;
+    for (const { game } of open) {
+      if (expire(game, now)) {
+        changed = true;
+        await sql`update knight_club.matches set game=${sql.json(game)} where id=${game.id}`;
+      } else if ([game.w, game.b].includes(me)) match = game;
+    }
+    if (cmd?.action === "challenge") {
+      if (
+        match ||
+        open.some(({ game: g }) => g.status !== "finished" && [g.w, g.b].includes(cmd.opponent))
+      ) {
+        throw new ClubError("A player is already in a match. Try again later.", 409);
+      }
+      const [last] = await sql`select game->>'w' as white from knight_club.matches
+        where status='finished' and game->>'w' in (${me},${cmd.opponent}) and game->>'b' in (${me},${cmd.opponent})
+        order by ended desc limit 1`;
+      match = challenge(me, cmd.opponent, cmd.mode, now, last ? last.white !== me : undefined);
+      await sql`insert into knight_club.matches (id,game) values (${match.id},${sql.json(match)})`;
+      changed = true;
+    } else if (cmd?.action === "review") {
+      const [row] =
+        await sql`select game from knight_club.matches where status='finished' and id::text=${cmd.id}`;
+      if (!row) throw new ClubError("Game unavailable.", 404);
+      review = row.game;
+    } else if (cmd) {
+      if (!match) {
+        if (!open.some((r) => r.game.status === "finished" && r.game.id === cmd.id))
+          throw new ClubError("This challenge has ended.", 409);
+      } else {
+        match = play(match, me, cmd, now);
+        changed = true;
+        if (match) {
+          await sql`update knight_club.matches set game=${sql.json(match)} where id=${match.id}`;
+          if (match.status === "finished") match = null;
+        } else {
+          await sql`delete from knight_club.matches where id=${cmd.id}`;
+        }
+      }
+    }
+    const history = await sql<Summary[]>`
+      select id, game->>'w' as w, game->>'b' as b, game->>'mode' as mode, game->>'winner' as winner,
+      game->>'reason' as reason, (game->>'started')::float8 as started, ended::float8 as ended,
+      jsonb_array_length(game->'moves') as plies from knight_club.matches where status='finished' order by ended desc`;
+    return {
+      me,
+      match,
+      history: Array.from(history),
+      now,
+      review,
+      pushKey: process.env.VAPID_PUBLIC_KEY,
+      realtime: realtime(),
+    } satisfies ClubData;
+  });
+  const notice = cmd && data.match ? noticeFor(data.match, cmd.action) : undefined;
+  return { data, notice, changed };
+}

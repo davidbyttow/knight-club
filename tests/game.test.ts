@@ -1,0 +1,178 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Chess, type Square } from "chess.js";
+import { challenge, expire, play } from "../lib/rules";
+import {
+  actionPlayer,
+  gameOver,
+  ranking,
+  replay,
+  turn,
+  type Match,
+  type Mode,
+  type Step,
+} from "../lib/chess";
+import { noticeFor, session, sessionToken } from "../lib/server";
+import { validSubscription } from "../lib/push";
+
+function ready(mode: Mode = "3+2") {
+  const g = challenge("David", "Carlos", mode, 100, true);
+  play(g, "Carlos", { action: "accept", id: g.id }, 600);
+  play(g, "David", { action: "start", id: g.id }, 1000);
+  return g;
+}
+function move(g: Match, from: Square, to: Square, time: number) {
+  return play(
+    g,
+    g[turn(g)],
+    { action: "move", id: g.id, ply: g.moves.length, step: { from, to } },
+    time,
+  );
+}
+
+test("only the invited player may accept, and either side may cancel before start", () => {
+  const g = challenge("David", "Jason", "3+2", 0);
+  for (const me of ["David", "Carlos"] as const)
+    assert.throws(() => play(g, me, { action: "accept", id: g.id }, 100));
+  assert.equal(play(g, "David", { action: "cancel", id: g.id }, 100), null);
+  play(g, "Jason", { action: "accept", id: g.id }, 10_000_000);
+  assert.equal(expire(g, 20_000_000), false);
+  assert.equal(play(g, "Jason", { action: "cancel", id: g.id }, 20_000_000), null);
+  assert.throws(() => challenge("Carlos", "Carlos", "3+2", 0));
+  assert.throws(() => challenge("Carlos", "Jason", "1+0" as Mode, 0));
+});
+test("both increments are applied only to legal moves and clocks never use client time", () => {
+  for (const [mode, initial, increment] of [
+    ["3+2", 180000, 2000],
+    ["5+3", 300000, 3000],
+  ] as const) {
+    const g = ready(mode);
+    assert.throws(() => move(g, "a1", "a3", 3000));
+    assert.equal(g.clock.w, initial);
+    assert.equal(g.since, 1000);
+    move(g, "e2", "e4", 5500);
+    assert.equal(g.clock.w, initial - 4500 + increment);
+    assert.equal(g.clock.b, initial);
+    assert.throws(() =>
+      play(g, "David", { action: "move", id: g.id, ply: 1, step: { from: "a7", to: "a5" } }, 6500),
+    );
+    assert.throws(() =>
+      play(g, "Carlos", { action: "move", id: g.id, ply: 0, step: { from: "a7", to: "a5" } }, 6500),
+    );
+    move(g, "e7", "e5", 9000);
+    assert.equal(g.clock.b, initial - 3500 + increment);
+    assert.throws(() => play(g, "David", { action: "cancel", id: g.id }, 10000));
+  }
+});
+test("a late move flags the player, with the original deadline preserved", () => {
+  const g = ready();
+  move(g, "a2", "a4", 191000);
+  assert.equal(g.winner, "Carlos");
+  assert.equal(g.ended, 181000);
+  assert.equal(g.moves.length, 0);
+  assert.equal(g.clock.w, 0);
+  assert.equal(expire(g, 900000), false);
+  assert.throws(() => move(g, "a2", "a4", 200000));
+});
+test("checkmate, replay and standings agree", () => {
+  const g = ready();
+  move(g, "f2", "f3", 1200);
+  move(g, "e7", "e5", 1450);
+  move(g, "g2", "g4", 1700);
+  move(g, "d8", "h4", 2000);
+  assert.equal(g.reason, "Checkmate");
+  assert.equal(g.winner, "Carlos");
+  assert.equal(g.moves.at(-1)?.san, "Qh4#");
+  assert.ok(replay(g.moves).isCheckmate());
+  assert.equal(replay(g.moves, 3).turn(), "b");
+  assert.deepEqual(ranking([{ ...g, plies: g.moves.length }])[0], {
+    name: "Carlos",
+    wins: 1,
+    losses: 0,
+    draws: 0,
+  });
+});
+test("draw agreement, resigning and automatic repetition", () => {
+  const g = ready();
+  play(g, "David", { action: "draw", id: g.id }, 1200);
+  move(g, "e2", "e4", 1400);
+  move(g, "e7", "e5", 1600);
+  assert.equal(g.offer, null);
+  play(g, "David", { action: "draw", id: g.id }, 1700);
+  play(g, "Carlos", { action: "draw", id: g.id }, 1800);
+  assert.equal(g.reason, "Agreement");
+  assert.equal(g.winner, null);
+  const next = ready();
+  play(next, "Carlos", { action: "resign", id: next.id }, 1200);
+  assert.equal(next.winner, "David");
+  const rep = ready();
+  for (let i = 0; i < 2; i++) {
+    move(rep, "g1", "f3", 1200 + i * 1000);
+    move(rep, "g8", "f6", 1400 + i * 1000);
+    move(rep, "f3", "g1", 1600 + i * 1000);
+    move(rep, "f6", "g8", 1800 + i * 1000);
+  }
+  assert.equal(rep.reason, "Repetition");
+});
+test("special moves and end conditions survive replay", () => {
+  const steps = (list: string[]) =>
+    list.map((l) => ({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }) as Step);
+  const ep = replay(steps(["e2e4", "a7a6", "e4e5", "d7d5", "e5d6"]));
+  assert.equal(ep.get("d5"), undefined);
+  const castle = replay(steps(["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "e1g1"]));
+  assert.equal(castle.get("f1")?.type, "r");
+  const promotion = replay(
+    steps(["a2a4", "h7h5", "a4a5", "h5h4", "a5a6", "h4h3", "a6b7", "h3g2", "b7a8n"]),
+  );
+  assert.equal(promotion.get("a8")?.type, "n");
+  assert.equal(gameOver(new Chess("7k/5K2/6Q1/8/8/8/8/8 b - - 0 1")), "Stalemate");
+  assert.equal(gameOver(new Chess("7k/5K2/8/8/8/8/8/8 w - - 0 1")), "Insufficient material");
+});
+test("session identity cannot be changed, push endpoints are restricted", () => {
+  process.env.SESSION_SECRET = "t".repeat(48);
+  const value = sessionToken("Carlos");
+  assert.equal(session(value), "Carlos");
+  assert.equal(session(value.replace("Carlos", "David")), undefined);
+  const keys = { auth: "a".repeat(22), p256dh: "k".repeat(87) };
+  for (const endpoint of [
+    "https://localhost/x",
+    "https://web.push.apple.com.bad.example/push",
+    "http://fcm.googleapis.com/test",
+    "https://127.0.0.1/",
+  ])
+    assert.equal(validSubscription({ endpoint, keys }), false);
+  assert.equal(validSubscription({ endpoint: "https://web.push.apple.com/push", keys }), true);
+});
+
+test("notifications and badges follow the next player for either initial color", () => {
+  for (const first of [true, false]) {
+    const g = challenge("Jason", "David", "3+2", 0, first);
+    const id = g.id;
+    assert.equal(actionPlayer(g), "David");
+    assert.equal(noticeFor(g, "challenge")?.target, "David");
+    assert.equal(noticeFor(g, "challenge")?.isTurn, false);
+    play(g, "David", { action: "accept", id }, 100);
+    assert.equal(actionPlayer(g), "Jason");
+    const accepted = noticeFor(g, "accept");
+    assert.equal(accepted?.target, "Jason");
+    assert.equal(accepted?.isTurn, first);
+    assert.equal(accepted?.title === "Your move", first);
+    play(g, "Jason", { action: "start", id }, 200);
+    assert.equal(actionPlayer(g), g.w);
+    assert.equal(noticeFor(g, "start")?.target, first ? undefined : "David");
+    assert.equal(noticeFor(g, "start")?.isTurn, first ? undefined : true);
+    move(g, "f2", "f3", 250);
+    const alert = noticeFor(g, "move");
+    assert.equal(alert?.target, g.b);
+    assert.equal(alert?.isTurn, true);
+    assert.equal(alert?.expires, g.since + g.clock.b);
+    assert.equal(alert?.ply, 1);
+    assert.equal(noticeFor(g, "draw"), undefined);
+    move(g, "e7", "e5", 300);
+    assert.equal(noticeFor(g, "move")?.target, g.w);
+    move(g, "g2", "g4", 350);
+    move(g, "d8", "h4", 400);
+    assert.equal(noticeFor(g, "move"), undefined);
+    assert.equal(actionPlayer(g), null);
+  }
+});

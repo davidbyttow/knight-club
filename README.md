@@ -1,0 +1,59 @@
+# Knight Club
+
+Knight Club is a mobile-friendly chess app for three friends. Play 3 + 2 or 5 + 3 blitz, share a challenge link, get a notification when it's your turn, and replay past games. The app uses Next.js, chess.js and Supabase and can run on Vercel.
+
+## Try the practice board
+
+With Node.js 24 installed, run the following commands from the project directory.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the local app](http://127.0.0.1:3000). On a phone-sized screen, tap **Practice**. The practice board works without a database or access code.
+
+## Playing
+
+Each player signs in with a four-digit code. The app remembers the device for 90 days. Tap your animal icon to sign out.
+
+1. Select a friend and choose **3 + 2** or **5 + 3**. Each player gets three or five minutes, with two or three seconds added after each legal move.
+2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Each player can have one pending or live game at a time. You can cancel a pending game.
+3. After acceptance, play starts as soon as the challenger has the app in the foreground. Once started, clocks run even if someone closes the app. Return to the site to resume. The first game assigns colors at random. Subsequent games between the same players swap colors.
+4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
+5. **Leaderboard** shows all three players and each pairing. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
+
+## Alerts
+
+Each player opts in separately on each device. Choose **Turn on alerts** in the lobby or under the bell, then **Allow**. Tap **Send test notification** to verify delivery to that device. The app confirms when its service worker receives the test. If you see a confirmation but no banner, check the device’s notification settings and Focus mode.
+
+Alerts cover incoming challenges, acceptances and turns. If the challenger plays White, the acceptance alert also announces the first move. When a visible app shows your turn, it confirms that move to the server so your devices stay quiet. The server gives the app 1.8 seconds to confirm. If the app is closed, hidden or slow to sync, it sends the turn alert while the move is still pending. Challenges and test notifications go through immediately.
+
+The bell and supported app icons show **1** when you need to respond or move. Your badge clears when the app syncs after you act or the game ends. An offline device may show an older badge until you reopen the app. The sound button controls board audio. To stop pushes on this device, choose **Turn off alerts** under the bell.
+
+On iPhone or iPad, open the site in Safari, use **Share → Add to Home Screen**, then launch the installed app, sign in and enable alerts there. In **Settings → Notifications → Knight Club**, allow notifications and badges. [Apple’s Web Push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) covers iOS and iPadOS 16.4 and later.
+
+## Set up multiplayer
+
+1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
+2. Copy [.env.example](.env.example) to `.env.local`. Set `DATABASE_URL` to the connection string for that login. For Supabase, use the transaction pooler on port 6543. The app verifies the pooler certificate using the public CA in [lib/ca.ts](lib/ca.ts).
+3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The three player names are defined in [lib/chess.ts](lib/chess.ts).
+4. To enable Supabase Realtime, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The app uses polling when Realtime is unavailable.
+5. For push alerts, run `npx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and an HTTPS site URL for `VAPID_SUBJECT`. Restart the development server after changing variables.
+
+To deploy on Vercel, set the corresponding production environment variables in your Vercel project. Keep credentials, private keys and player codes out of source control.
+
+The Next.js API verifies signed HttpOnly sessions, serializes game updates in Postgres, checks legal moves with chess.js and uses server time. Expired clocks settle on the next request with the original deadline. Only the server role can access the private chess tables. Realtime broadcasts a refresh signal and the app fetches state from the authenticated API. Push subscriptions stay on the server.
+
+Four-digit codes are intended for low-stakes games among friends. Anyone who knows a player's code can play as them. The API rate-limits attempts. Rotate the session secret to invalidate existing sessions.
+
+## Testing
+
+Run `npm test`, `npm run typecheck` and `npm run build` for the rules, types and production build.
+
+With the development server running, install Chromium with `npx playwright install chromium` and run `npm run test:board` to check mouse and touch controls on the practice board.
+
+The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys.
+
+- `npm run test:browser` plays a local match and checks clocks, results and history.
+- `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.

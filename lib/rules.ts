@@ -1,0 +1,132 @@
+import { randomUUID, randomInt } from "node:crypto";
+import {
+  type Match,
+  type Player,
+  type Mode,
+  type Command,
+  type Reason,
+  type Step,
+  turn,
+  opposite,
+  remaining,
+  gameOver,
+  replay,
+  modes,
+  players,
+} from "./chess";
+
+export class ClubError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export function challenge(
+  creator: Player,
+  opponent: Player,
+  mode: Mode,
+  now: number,
+  white = randomInt(2) === 0,
+): Match {
+  if (!players.includes(opponent) || opponent === creator || !Object.hasOwn(modes, mode)) {
+    throw new ClubError("Pick a player and time control.");
+  }
+  const time = modes[mode][0] * 60000;
+  return {
+    id: randomUUID(),
+    creator,
+    mode,
+    status: "waiting",
+    w: white ? creator : opponent,
+    b: white ? opponent : creator,
+    created: now,
+    started: 0,
+    since: 0,
+    ended: null,
+    clock: { w: time, b: time },
+    moves: [],
+    winner: null,
+    reason: null,
+    offer: null,
+  };
+}
+
+function finish(g: Match, now: number, reason: Reason, winner: Player | null) {
+  const c = turn(g);
+  g.clock[c] = remaining(g, c, now);
+  g.ended = now;
+  g.status = "finished";
+  g.reason = reason;
+  g.winner = winner;
+  g.offer = null;
+}
+
+export function expire(g: Match, now: number) {
+  const c = turn(g);
+  if (g.status !== "active" || remaining(g, c, now) > 0) return false;
+  const other = opposite(c);
+  const pieces = replay(g.moves)
+    .board()
+    .flat()
+    .filter((p) => p?.color === other && p.type !== "k");
+  const insufficient = !pieces.length || (pieces.length === 1 && ["b", "n"].includes(pieces[0]!.type));
+  finish(g, g.since + g.clock[c], "Time", insufficient ? null : g[other]);
+  return true;
+}
+
+export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "challenge" }>, now: number) {
+  if (cmd.id !== g.id || (me !== g.w && me !== g.b)) throw new ClubError("Match unavailable.", 404);
+  if (expire(g, now)) return g;
+  if (g.status === "waiting" && cmd.action === "accept" && me !== g.creator) {
+    g.status = "ready";
+    return g;
+  }
+  if (g.status === "ready" && cmd.action === "start" && me === g.creator) {
+    g.status = "active";
+    g.started = g.since = now;
+    return g;
+  }
+  if (g.status === "waiting" || g.status === "ready") {
+    if (cmd.action === "cancel") return null;
+    throw new ClubError("The game hasn't started.");
+  }
+  if (g.status !== "active") throw new ClubError("This game is over.");
+  const c = turn(g);
+  if (cmd.action === "resign") {
+    finish(g, now, "Resignation", me === g.w ? g.b : g.w);
+  } else if (cmd.action === "draw") {
+    if (g.offer && g.offer !== me) finish(g, now, "Agreement", null);
+    else g.offer = me;
+  } else if (cmd.action === "decline" && g.offer) {
+    g.offer = null;
+  } else if (cmd.action === "move") {
+    if (g[c] !== me || cmd.ply !== g.moves.length)
+      throw new ClubError("The position changed. Try again.", 409);
+    const board = replay(g.moves);
+    const { from, to, promotion } = cmd.step || ({} as Step);
+    if (
+      !/^[a-h][1-8]$/.test(from) ||
+      !/^[a-h][1-8]$/.test(to) ||
+      (promotion !== undefined && !/^[qrbn]$/.test(promotion))
+    )
+      throw new ClubError("Invalid move.");
+    let move;
+    try {
+      move = board.move({ from, to, promotion });
+    } catch {
+      throw new ClubError("That move isn't legal.");
+    }
+    g.clock[c] = remaining(g, c, now) + modes[g.mode][1] * 1000;
+    g.since = now;
+    g.moves.push({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });
+    if (g.offer !== me) g.offer = null;
+    const reason = gameOver(board);
+    if (reason) finish(g, now, reason, reason === "Checkmate" ? me : null);
+  } else {
+    throw new ClubError("That action is unavailable.");
+  }
+  return g;
+}

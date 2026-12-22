@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type ClubData, type Command, type Match, remaining, turn } from "../lib/chess";
+import { soundMove } from "./sounds";
+
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+export async function request(body?: object) {
+  const res = await fetch("/api/club", {
+    ...(body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : {}),
+    cache: "no-store",
+    signal: AbortSignal.timeout(11000),
+  });
+  const response = await res.json();
+  if (!res.ok) throw new RequestError(response.error, res.status);
+  return response as ClubData;
+}
+export const errorText = (e: unknown) =>
+  e instanceof RequestError ? e.message : "Connection lost. Please try again.";
+
+export function useClub(remembered: boolean, sound: boolean) {
+  const [data, setData] = useState<ClubData>();
+  const [result, setResult] = useState<Match>();
+  const [loading, setLoading] = useState(remembered);
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState("");
+  const [timeOffset, offset] = useState(0);
+  const current = useRef<ClubData | undefined>(undefined);
+  const writing = useRef(false),
+    sequence = useRef(0);
+  const reading = useRef(false),
+    queued = useRef(false);
+  const audible = useRef(sound);
+  audible.current = sound;
+
+  const sync = useCallback(
+    async (
+      cmd?:
+        | Command
+        | { action: "login"; code: string }
+        | { action: "logout"; sub?: PushSubscription | null },
+    ) => {
+      if (writing.current || (!cmd && reading.current)) {
+        if (!cmd) queued.current = true;
+        return;
+      }
+      if (!cmd) reading.current = true;
+      if (cmd) {
+        writing.current = true;
+        setBusy(true);
+        setError("");
+      }
+      const token = ++sequence.current,
+        started = Date.now();
+      try {
+        const next = await request(cmd);
+        if (token !== sequence.current) return;
+        if (cmd?.action === "logout") {
+          current.current = undefined;
+          setData(undefined);
+          setResult(undefined);
+          return true;
+        }
+        const prev = current.current?.match;
+        let updated = next.match;
+        const finished = prev && !next.match && next.history.some((g) => g.id === prev.id);
+        if (finished) {
+          const end = await request({ action: "review", id: prev.id });
+          if (token !== sequence.current) return;
+          updated = end.review ?? null;
+          setResult(end.review);
+        } else if (prev && !next.match && cmd?.action !== "cancel")
+          setError("The challenge was canceled.");
+        if (next.review) setResult(next.review);
+        if (next.match && prev?.id !== next.match.id) setResult(undefined);
+        // The local move already sounded at drop time. Play one sound for a new
+        // remote ply, including a capture that immediately ended the game.
+        if (
+          audible.current &&
+          prev &&
+          updated?.id === prev.id &&
+          updated.moves.length === prev.moves.length + 1 &&
+          cmd?.action !== "move"
+        )
+          soundMove(updated.moves.at(-1)!.san.includes("x"));
+        const linked = new URL(location.href).searchParams.get("match");
+        if (linked) {
+          if (linked !== next.match?.id && !finished)
+            setError("That invitation is no longer available for this player.");
+          history.replaceState(null, "", "/");
+        }
+        offset(next.now - (started + Date.now()) / 2);
+        current.current = next;
+        setData(next);
+        setOffline(false);
+        return true;
+      } catch (e) {
+        if (token !== sequence.current) return;
+        if (e instanceof RequestError && e.status === 401) {
+          setData(undefined);
+          setResult(undefined);
+          current.current = undefined;
+        } else if (!cmd) setOffline(true);
+        if (cmd || !current.current) setError(errorText(e));
+        if (cmd && current.current && cmd.action !== "login") setTimeout(() => void sync(), 300);
+        return false;
+      } finally {
+        if (token === sequence.current) setLoading(false);
+        if (cmd) {
+          writing.current = false;
+          setBusy(false);
+        } else reading.current = false;
+        if (queued.current && !writing.current && !reading.current) {
+          queued.current = false;
+          if (current.current && (!document.hidden || current.current.match?.status === "active"))
+            void sync();
+        }
+      }
+    },
+    [],
+  );
+  const me = data?.me,
+    match = data?.match;
+  const refresh = useCallback(() => {
+    // A background tab still needs the new turn for its title.
+    if (!document.hidden || current.current?.match?.status === "active") void sync();
+  }, [sync]);
+  useEffect(() => {
+    if (remembered) void sync();
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, [remembered, sync]);
+  const [connected, setConnected] = useState(false);
+  const rt = data?.realtime;
+  useEffect(() => {
+    if (!me || !rt) return;
+    let alive = true,
+      disconnect: (() => void) | undefined;
+    void import("@supabase/supabase-js").then(({ createClient }) => {
+      if (!alive) return;
+      const client = createClient(rt.url, rt.key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      });
+      const channel = client
+        .channel(rt.topic)
+        .on("broadcast", { event: "refresh" }, refresh)
+        .subscribe((status) => {
+          if (!alive) return;
+          setConnected(status === "SUBSCRIBED");
+          if (status === "SUBSCRIBED") refresh();
+        });
+      disconnect = () => {
+        void client.removeChannel(channel);
+        client.realtime.disconnect();
+      };
+    });
+    return () => {
+      alive = false;
+      disconnect?.();
+      setConnected(false);
+    };
+  }, [me, rt?.key, rt?.topic, rt?.url, refresh]);
+  useEffect(() => {
+    if (!me) return;
+    const timer = setInterval(refresh, connected ? (match ? 6000 : 25000) : match ? 1250 : 3500);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [me, refresh, !!match, connected]);
+  useEffect(() => {
+    if (!match) return;
+    const start = () => {
+      if (!document.hidden && match.status === "ready" && me === match.creator)
+        void sync({ action: "start", id: match.id });
+    };
+    start();
+    document.addEventListener("visibilitychange", start);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (match.status === "active")
+      timer = setTimeout(refresh, remaining(match, turn(match), Date.now() + timeOffset) + 150);
+    return () => {
+      document.removeEventListener("visibilitychange", start);
+      clearTimeout(timer);
+    };
+  }, [match, me, sync, refresh, timeOffset]);
+  return { data, result, setResult, sync, refresh, loading, busy, error, setError, offline, timeOffset };
+}
