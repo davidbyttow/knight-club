@@ -4,6 +4,7 @@ import {
   type Command,
   type Match,
   type Player,
+  type PlayerSession,
   players,
   remaining,
   turn,
@@ -145,7 +146,7 @@ export function useClub(remembered: boolean, sound: boolean) {
     if (remembered) void sync();
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, [remembered, sync]);
-  const { online, connected } = useRealtime(me, data?.realtime, refresh, timeOffset);
+  const { online, connected, reportBoard } = useRealtime(me, data?.realtime, refresh, timeOffset);
   useEffect(() => {
     if (!me) return;
     const timer = setInterval(refresh, connected ? (match ? 6000 : 25000) : match ? 1250 : 3500);
@@ -188,6 +189,7 @@ export function useClub(remembered: boolean, sound: boolean) {
     offline,
     timeOffset,
     online,
+    reportBoard,
   };
 }
 
@@ -196,7 +198,8 @@ export function useClub(remembered: boolean, sound: boolean) {
 // so devices with different clocks agree on when a session expires.
 const renewMs = 8000;
 const expireMs = 20000;
-type PresenceSession = { player: Player; until: number };
+type Connection = { player: Player; tab?: string; until?: number };
+type View = { board: number | null; until: number };
 
 function useRealtime(
   me: Player | undefined,
@@ -206,7 +209,14 @@ function useRealtime(
 ) {
   const serverTime = useEffectEvent(() => Date.now() + timeOffset);
   const [connected, setConnected] = useState(false);
-  const [online, setOnline] = useState<ReadonlySet<Player>>();
+  const [online, setOnline] = useState<readonly PlayerSession[]>();
+  const board = useRef<number | null>(null);
+  const publish = useRef<() => void>(undefined);
+  const reportBoard = useCallback((started: number | null) => {
+    if (board.current === started) return;
+    board.current = started;
+    publish.current?.();
+  }, []);
   const [network, setNetwork] = useState(true);
   useEffect(() => {
     const update = () => setNetwork(navigator.onLine);
@@ -227,7 +237,9 @@ function useRealtime(
       const client = createClient(rt.url, rt.key, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       });
-      const channel = client.channel(rt.topic);
+      const channel = client.channel(rt.topic, { config: { broadcast: { self: true } } });
+      const tab = crypto.randomUUID();
+      const views = new Map<string, View>();
       let joined = false;
       let renew: ReturnType<typeof setTimeout> | undefined;
       let expire: ReturnType<typeof setTimeout> | undefined;
@@ -235,56 +247,88 @@ function useRealtime(
         if (!alive || !joined) return;
         clearTimeout(expire);
         const now = serverTime();
-        const sessions = Object.values(channel.presenceState<PresenceSession>())
+        const sessions = Object.values(channel.presenceState<Connection>())
           .flat()
+          .map((s) => {
+            // Older clients put the expiry directly on their connection.
+            const view = s.tab ? views.get(s.tab) : undefined;
+            return { player: s.player, board: view?.board, until: view?.until ?? s.until ?? 0 };
+          })
           .filter((s) => players.includes(s.player) && Number.isFinite(s.until) && s.until > now);
-        const next = new Set(sessions.map((s) => s.player));
         // Until our own session is confirmed, an empty list can mean that
         // the channel is still syncing or this tab has lost its connection.
-        if (!me || !next.has(me)) {
+        if (!sessions.some((s) => s.player === me)) {
           setOnline(undefined);
           return;
         }
+        // Keep each tab's board separate, ignoring heartbeat-only changes.
+        const next = sessions.map(({ player, board }) => ({ player, board }));
         setOnline((previous) =>
-          previous && players.every((p) => previous.has(p) === next.has(p)) ? previous : next,
+          previous?.length === next.length &&
+          previous.every((s, i) => s.player === next[i].player && s.board === next[i].board)
+            ? previous
+            : next,
         );
-        if (sessions.length) {
-          const first = Math.min(...sessions.map((s) => s.until));
-          expire = setTimeout(readPresence, Math.min(first - now, expireMs));
-        }
+        const first = Math.min(...sessions.map((s) => s.until));
+        expire = setTimeout(readPresence, Math.min(first - now, expireMs));
       }
-      function hide() {
-        clearTimeout(renew);
-        if (joined) void channel.untrack().catch(() => {});
-      }
-      function update() {
+      // Presence tracks each connection once. Screen changes and heartbeats
+      // use Broadcast so rapid tab switching cannot exhaust the track limit.
+      function sendView(visible: boolean) {
         if (!joined || !alive) return;
-        if (document.hidden || !navigator.onLine) return hide();
         clearTimeout(renew);
-        // Each tab has its own presence key. Hiding one leaves other tabs alone.
-        void channel.track({ player: me, until: serverTime() + expireMs }).catch(() => {});
-        renew = setTimeout(update, renewMs);
+        if (!navigator.onLine) return;
+        void channel
+          .send({
+            type: "broadcast",
+            event: "view",
+            payload: {
+              tab,
+              board: visible ? board.current : null,
+              until: visible ? serverTime() + expireMs : 0,
+            },
+          })
+          .catch(() => {});
+        if (visible) renew = setTimeout(update, renewMs);
       }
+      const hide = () => sendView(false);
+      const update = () => sendView(!document.hidden);
+      publish.current = update;
       document.addEventListener("visibilitychange", update);
       window.addEventListener("pagehide", hide);
       window.addEventListener("pageshow", update);
       channel
         .on("broadcast", { event: "refresh" }, refresh)
+        .on("broadcast", { event: "view" }, ({ payload }) => {
+          if (typeof payload?.tab !== "string" || !Number.isFinite(payload.until)) return;
+          views.set(payload.tab, { board: payload.board, until: payload.until });
+          readPresence();
+        })
+        .on("presence", { event: "join" }, ({ newPresences }) => {
+          // A new viewer needs the current board before the next heartbeat.
+          if (newPresences.some((s) => s.tab && s.tab !== tab)) update();
+        })
+        .on("presence", { event: "leave" }, ({ leftPresences }) => {
+          for (const s of leftPresences) if (s.tab) views.delete(s.tab);
+        })
         .on("presence", { event: "sync" }, readPresence)
         .subscribe((status) => {
           if (!alive) return;
           joined = status === "SUBSCRIBED";
           setConnected(joined);
           if (joined) {
+            void channel.track({ player: me, tab }).catch(() => {});
             update();
             refresh();
           } else {
+            views.clear();
             clearTimeout(renew);
             clearTimeout(expire);
             setOnline(undefined);
           }
         });
       disconnect = () => {
+        publish.current = undefined;
         clearTimeout(renew);
         clearTimeout(expire);
         document.removeEventListener("visibilitychange", update);
@@ -301,5 +345,5 @@ function useRealtime(
       setOnline(undefined);
     };
   }, [me, rt?.key, rt?.topic, rt?.url, refresh, network]);
-  return { online, connected };
+  return { online, connected, reportBoard };
 }

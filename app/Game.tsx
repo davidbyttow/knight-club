@@ -26,7 +26,7 @@ import {
   opposite,
 } from "../lib/chess";
 import { Piece } from "./Piece";
-import { Avatar } from "./Art";
+import { Avatar, usePlayerStatus } from "./Art";
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Modal } from "./Notifications";
@@ -54,9 +54,11 @@ function Material({ board, color }: { board: Chess; color: Color }) {
   }, [board, color]);
   return pieces.length || lead > 0 ? (
     <span className="material">
-      {pieces.map((type, i) => (
-        <Piece key={i} type={type} color={opposite(color)} />
-      ))}
+      <span className="captures">
+        {pieces.map((type, i) => (
+          <Piece key={i} type={type} color={opposite(color)} />
+        ))}
+      </span>
       {lead > 0 && <b>+{lead}</b>}
     </span>
   ) : null;
@@ -85,10 +87,12 @@ function Seat({
   }, [active]);
   const left = remaining(game, color, now + offset);
   const name = game[color];
+  const boardStarted = game.status === "active" && name !== me ? game.started : undefined;
+  const status = usePlayerStatus(name, boardStarted);
   return (
     <div className="seat">
       <span className="identity">
-        <Avatar name={name} />
+        <Avatar name={name} boardStarted={boardStarted} />
         <span>
           {name}{" "}
           {active ? (
@@ -98,7 +102,14 @@ function Seat({
           ) : (
             me === name && <small>You</small>
           )}
-          <Material board={board} color={color} />
+          <span className="seat-details">
+            {boardStarted !== undefined && status && (
+              <small className="board-status" data-status={status} aria-live="polite">
+                {status}
+              </small>
+            )}
+            <Material board={board} color={color} />
+          </span>
         </span>
       </span>
       <span className={"clock" + (active ? " running" : "") + (left < 20000 ? " low" : "")}>
@@ -118,12 +129,36 @@ export function Game({
   offset,
   close,
   review,
-}: Actions & { game: Match; sound: boolean; offset: number; close: () => void; review: boolean }) {
+  covered,
+  reportBoard,
+}: Actions & {
+  game: Match;
+  sound: boolean;
+  offset: number;
+  close: () => void;
+  review: boolean;
+  covered: boolean;
+  reportBoard: (started: number | null) => void;
+}) {
   const [flipped, flip] = useState(game.b === data.me);
   const [confirm, ask] = useState<"resign" | "draw">();
   const [index, seek] = useState<number>();
   const [pending, preview] = useState<Step>();
   const finished = game.status === "finished";
+  const boardArea = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (finished || covered || !boardArea.current) return;
+    // Observe the stable board area. The squares remount after each move.
+    const observer = new IntersectionObserver(
+      ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? game.started : null),
+      { threshold: 0.2 },
+    );
+    observer.observe(boardArea.current);
+    return () => {
+      observer.disconnect();
+      reportBoard(null);
+    };
+  }, [finished, covered, game.started, reportBoard]);
   const steps = game.moves;
   const pos = finished ? (index ?? steps.length) : steps.length;
   const board = useMemo(() => {
@@ -155,7 +190,7 @@ export function Game({
   const result = game.winner ? game.winner + " wins" : "Draw";
   return (
     <main className="play live">
-      <section className="board-wrap">
+      <section className="board-wrap" ref={boardArea}>
         <Seat board={board} color={opposite(bottom)} game={game} me={data.me} offset={offset} />
         <Board
           board={board}

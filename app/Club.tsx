@@ -67,6 +67,7 @@ export default function Club({ remembered }: { remembered: boolean }) {
     setResult,
     timeOffset,
     online,
+    reportBoard,
   } = useClub(remembered, sound);
   const [tab, go] = useState<"Play" | "Leaderboard" | "History">("Play");
   const [review, reviewing] = useState(false);
@@ -249,6 +250,8 @@ export default function Club({ remembered }: { remembered: boolean }) {
           key={game.id}
           {...actions}
           game={game}
+          reportBoard={reportBoard}
+          covered={!!modal}
           sound={sound}
           offset={timeOffset}
           review={review}

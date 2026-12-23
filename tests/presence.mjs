@@ -30,6 +30,11 @@ async function check(p, selector, player, status) {
   if (selector === ".choices") {
     const button = p.getByRole("button", { name: player, exact: true });
     assert.equal(await button.locator("small").textContent(), status);
+  } else if (selector === ".seat") {
+    const label = p.locator(".seat .board-status");
+    assert.equal(await label.textContent(), status);
+    assert.ok(await label.isVisible());
+    assert.ok(await p.locator(".seat .turn-badge").isVisible());
   }
 }
 async function hide(p, hidden) {
@@ -101,15 +106,43 @@ try {
   assert.ok(await challenge.isDisabled());
   if (process.env.PRESENCE_SCREENSHOTS)
     await j.locator(".new-game").screenshot({ path: ".private/presence-playing.png" });
-  await check(d, ".seat", "Carlos", "Online");
+  await check(d, ".seat", "Carlos", "At board");
+  await check(player, ".seat", "David", "At board");
   const { match } = await (await d.request.get(root + "/api/club")).json();
+  if (process.env.PRESENCE_SCREENSHOTS) {
+    await d.locator(".board-wrap").screenshot({ path: ".private/board-desktop.png" });
+    await player.screenshot({ path: ".private/board-mobile.png" });
+  }
+  const resume = () => player.getByRole("button", { name: /^(Resume|Your move)$/ }).click();
+  await click(player, "History");
+  await check(d, ".seat", "Carlos", "Away");
+  await check(j, ".choices", "Carlos", "In game");
+  await resume();
+  await check(d, ".seat", "Carlos", "At board");
+  await click(player, "Profile");
+  await check(d, ".seat", "Carlos", "Away");
+  await click(player, "Close");
+  await check(d, ".seat", "Carlos", "At board");
+  await click(player, "Leaderboard");
+  await check(d, ".seat", "Carlos", "Away");
+  const otherBoard = await sign("Carlos");
+  await check(d, ".seat", "Carlos", "At board");
+  await hide(otherBoard, true);
+  await check(d, ".seat", "Carlos", "Away");
+  await otherBoard.close();
+  await resume();
+  await check(d, ".seat", "Carlos", "At board");
   await hide(player, true);
   await check(d, ".seat", "Carlos", "Offline");
   await hide(player, false);
-  await check(d, ".seat", "Carlos", "Online");
+  await check(d, ".seat", "Carlos", "At board");
+  await click(d, "Flip board");
+  await check(d, ".seat", "Carlos", "At board");
+  console.log("On-screen game, switching views, profile, multiple devices and flipped board passed");
   await click(d, "Resign");
   await d.locator("dialog .primary").click();
   await check(j, ".choices", "David", "Online");
+  await d.locator(".board-status").waitFor({ state: "detached" });
   assert.ok(await challenge.isEnabled());
   await click(j, "Leaderboard");
   await check(j, ".standings", "Carlos", "Online");

@@ -1,16 +1,22 @@
 import { createContext, useContext } from "react";
-import type { Player } from "../lib/chess";
+import type { Player, PlayerSession } from "../lib/chess";
 
 export const Presence = createContext<{
-  online?: ReadonlySet<Player>;
+  online?: readonly PlayerSession[];
   playingElsewhere?: Player[];
 }>({});
 
-export function usePlayerStatus(name: Player) {
+export function usePlayerStatus(name: Player, boardStarted?: number) {
   const { online, playingElsewhere } = useContext(Presence);
   if (playingElsewhere?.includes(name)) return "In game";
   if (!online) return;
-  return online.has(name) ? "Online" : "Offline";
+  const tabs = online.filter((s) => s.player === name);
+  if (!tabs.length) return "Offline";
+  if (boardStarted !== undefined) {
+    if (tabs.some((s) => s.board === boardStarted)) return "At board";
+    if (tabs.every((s) => s.board !== undefined)) return "Away";
+  }
+  return "Online";
 }
 
 export function Forest() {
@@ -115,8 +121,8 @@ export function Forest() {
   );
 }
 
-export function Avatar({ name }: { name: Player }) {
-  const status = usePlayerStatus(name);
+export function Avatar({ name, boardStarted }: { name: Player; boardStarted?: number }) {
+  const status = usePlayerStatus(name, boardStarted);
   const label = status && name + " · " + status;
   return (
     <span

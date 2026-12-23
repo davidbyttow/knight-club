@@ -40,6 +40,9 @@ export type Command =
   | { action: "challenge"; opponent: Player; mode: Mode }
   | { action: "accept" | "cancel" | "start" | "resign" | "draw" | "decline" | "review"; id: string }
   | { action: "move"; id: string; ply: number; step: Step };
+// A visible tab reports the start time of the live board on screen, or null
+// elsewhere in the app. Older tabs only report the player.
+export type PlayerSession = { player: Player; board?: number | null };
 export type ClubData = {
   me: Player;
   match: Match | null;

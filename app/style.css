@@ -535,10 +535,12 @@ nav [aria-current]:after {
   border-radius: 50%;
   border: 2px solid var(--panel);
 }
-.avatar[data-presence="Online"]::after {
+.avatar[data-presence="Online"]::after,
+.avatar[data-presence="At board"]::after {
   background: #83dd62;
 }
-.avatar[data-presence="In game"]::after {
+.avatar[data-presence="In game"]::after,
+.avatar[data-presence="Away"]::after {
   background: var(--sun);
 }
 .David {
@@ -581,15 +583,18 @@ nav [aria-current]:after {
   min-width: 3.1em;
   margin-left: 2px;
 }
-.opponent-name small {
+.opponent-name small,
+.identity .board-status {
   font-size: 12px;
   font-weight: 750;
   color: #cccfc6;
 }
-.opponent-name [data-status="Online"] {
+.opponent-name [data-status="Online"],
+.identity .board-status:is([data-status="At board"], [data-status="Online"]) {
   color: #a6eb8e;
 }
-.opponent-name [data-status="In game"] {
+.opponent-name [data-status="In game"],
+.identity .board-status[data-status="Away"] {
   color: var(--sun);
 }
 .choices button[aria-pressed="true"] {
@@ -863,6 +868,25 @@ nav [aria-current]:after {
 }
 .seat .identity {
   font-size: 18px;
+  min-width: 0;
+  margin-right: 8px;
+}
+.seat .avatar[data-presence]::after {
+  width: 13px;
+  border-color: var(--page);
+}
+.seat .identity > span:last-child {
+  min-width: 0;
+}
+.seat-details {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.seat-details .material {
+  min-width: 0;
+  margin-right: 7px;
 }
 .seat:first-child {
   padding-bottom: 6px;
@@ -1428,6 +1452,12 @@ dialog p {
   align-items: center;
   margin-left: -1px;
   height: 16px;
+}
+.captures {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 .material .piece {
   width: 17px;
