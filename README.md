@@ -17,6 +17,8 @@ Open [the local app](http://127.0.0.1:3000). On a phone-sized screen, tap **Prac
 
 Each player signs in with a four-digit code. The app remembers the device for 90 days. Tap your animal icon to sign out.
 
+The opponent picker and avatar dots show who is around. **Online** (green) means the player has the app visible on at least one device. **Offline** (gray) means no visible session is connected. You can still challenge an offline player. **In game** (gold) means the player is in another live match. During your own game, the dots show whether each player is connected. Online and offline indicators disappear when Realtime is unavailable.
+
 1. Select a friend and choose **3 + 2** or **5 + 3**. Each player gets three or five minutes, with two or three seconds added after each legal move.
 2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Each player can have one pending or live game at a time. You can cancel a pending game.
 3. After acceptance, play starts as soon as the challenger has the app in the foreground. Once started, clocks run even if someone closes the app. Return to the site to resume. The first game assigns colors at random. Subsequent games between the same players swap colors.
@@ -38,7 +40,7 @@ On iPhone or iPad, open the site in Safari, use **Share → Add to Home Screen**
 1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
 2. Copy [.env.example](.env.example) to `.env.local`. Set `DATABASE_URL` to the connection string for that login. For Supabase, use the transaction pooler on port 6543. The app verifies the pooler certificate using the public CA in [lib/ca.ts](lib/ca.ts).
 3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The three player names are defined in [lib/chess.ts](lib/chess.ts).
-4. To enable Supabase Realtime, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The app uses polling when Realtime is unavailable.
+4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. While the app is visible, Supabase Presence shares a player name and an expiry time. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
 5. For push alerts, run `npx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and an HTTPS site URL for `VAPID_SUBJECT`. Restart the development server after changing variables.
 
 To deploy on Vercel, set the corresponding production environment variables in your Vercel project. Keep credentials, private keys and player codes out of source control.
@@ -56,4 +58,5 @@ With the development server running, install Chromium with `npx playwright insta
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys.
 
 - `npm run test:browser` plays a local match and checks clocks, results and history.
+- `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.

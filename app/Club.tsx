@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
-import { Avatar } from "./Art";
+import { Avatar, Presence } from "./Art";
 import { gameOver, replay, turn, type Step } from "../lib/chess";
 import { useClub } from "./useClub";
 import { Access } from "./Access";
@@ -54,8 +54,20 @@ function Practice({ sound }: { sound: boolean }) {
 
 export default function Club({ remembered }: { remembered: boolean }) {
   const [sound, toggle] = useState(true);
-  const { data, busy, loading, offline, error, setError, sync, refresh, result, setResult, timeOffset } =
-    useClub(remembered, sound);
+  const {
+    data,
+    busy,
+    loading,
+    offline,
+    error,
+    setError,
+    sync,
+    refresh,
+    result,
+    setResult,
+    timeOffset,
+    online,
+  } = useClub(remembered, sound);
   const [tab, go] = useState<"Play" | "Leaderboard" | "History">("Play");
   const [review, reviewing] = useState(false);
   const [guestPractice, practice] = useState(false);
@@ -114,7 +126,12 @@ export default function Club({ remembered }: { remembered: boolean }) {
   };
   const icon = sound ? <Volume2 /> : <VolumeX />;
   return (
-    <>
+    <Presence
+      value={{
+        online: offline ? undefined : online,
+        playingElsewhere: offline ? undefined : data?.playingElsewhere,
+      }}
+    >
       <header>
         <div className="bar">
           <button
@@ -288,6 +305,6 @@ export default function Club({ remembered }: { remembered: boolean }) {
           }}
         />
       )}
-    </>
+    </Presence>
   );
 }

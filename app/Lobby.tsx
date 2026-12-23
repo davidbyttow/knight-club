@@ -22,12 +22,26 @@ import {
   type Mode,
   type Summary,
 } from "../lib/chess";
-import { Avatar } from "./Art";
+import { Avatar, usePlayerStatus } from "./Art";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
+
+function OpponentName({ name }: { name: Player }) {
+  const status = usePlayerStatus(name);
+  return (
+    <span className="opponent-name">
+      {name}
+      <small id={"status-" + name} data-status={status} hidden={!status}>
+        {status}
+      </small>
+    </span>
+  );
+}
+
 export function NewGame({ data, busy, send }: Actions) {
   const others = players.filter((p) => p !== data.me);
   const [rival, choose] = useState<Player>(others[0]);
+  const inGame = usePlayerStatus(rival) === "In game";
   const [mode, time] = useState<Mode>("3+2");
   return (
     <section className="card inset new-game">
@@ -38,9 +52,15 @@ export function NewGame({ data, busy, send }: Actions) {
       <h3>Opponent</h3>
       <div className="choices">
         {others.map((p) => (
-          <button key={p} aria-pressed={p === rival} onClick={() => choose(p)}>
+          <button
+            key={p}
+            aria-label={p}
+            aria-describedby={"status-" + p}
+            aria-pressed={p === rival}
+            onClick={() => choose(p)}
+          >
             <Avatar name={p} />
-            {p}
+            <OpponentName name={p} />
             {p === rival && <Check className="tick" size={17} />}
           </button>
         ))}
@@ -60,7 +80,7 @@ export function NewGame({ data, busy, send }: Actions) {
         ))}
       </div>
       <button
-        disabled={busy}
+        disabled={busy || inGame}
         className="primary"
         onClick={() => send({ action: "challenge", opponent: rival, mode })}
       >

@@ -1,4 +1,17 @@
+import { createContext, useContext } from "react";
 import type { Player } from "../lib/chess";
+
+export const Presence = createContext<{
+  online?: ReadonlySet<Player>;
+  playingElsewhere?: Player[];
+}>({});
+
+export function usePlayerStatus(name: Player) {
+  const { online, playingElsewhere } = useContext(Presence);
+  if (playingElsewhere?.includes(name)) return "In game";
+  if (!online) return;
+  return online.has(name) ? "Online" : "Offline";
+}
 
 export function Forest() {
   return (
@@ -103,9 +116,18 @@ export function Forest() {
 }
 
 export function Avatar({ name }: { name: Player }) {
+  const status = usePlayerStatus(name);
+  const label = status && name + " · " + status;
   return (
-    <span className={"avatar " + name} aria-hidden>
-      <svg viewBox="0 0 64 64" fill="none">
+    <span
+      className={"avatar " + name}
+      data-presence={status}
+      title={label}
+      role={status ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={!status}
+    >
+      <svg viewBox="0 0 64 64" fill="none" aria-hidden>
         {name === "David" ? (
           <>
             <path d="M9 9 25 19H39L55 9 53 30 59 40 32 57 5 40 11 30Z" fill="#f99943" />

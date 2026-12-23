@@ -195,6 +195,10 @@ export async function club(me: Player, cmd?: Command) {
     return {
       me,
       match,
+      // The third player can see who is busy without seeing the board.
+      playingElsewhere: open.flatMap(({ game }) =>
+        game.status === "active" && game.id !== match?.id ? [game.w, game.b] : [],
+      ),
       history: Array.from(history),
       now,
       review,

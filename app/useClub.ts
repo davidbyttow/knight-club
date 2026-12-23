@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { type ClubData, type Command, type Match, remaining, turn } from "../lib/chess";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ClubData,
+  type Command,
+  type Match,
+  type Player,
+  players,
+  remaining,
+  turn,
+} from "../lib/chess";
 import { soundMove } from "./sounds";
 
 export class RequestError extends Error {
@@ -137,36 +145,7 @@ export function useClub(remembered: boolean, sound: boolean) {
     if (remembered) void sync();
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, [remembered, sync]);
-  const [connected, setConnected] = useState(false);
-  const rt = data?.realtime;
-  useEffect(() => {
-    if (!me || !rt) return;
-    let alive = true,
-      disconnect: (() => void) | undefined;
-    void import("@supabase/supabase-js").then(({ createClient }) => {
-      if (!alive) return;
-      const client = createClient(rt.url, rt.key, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      });
-      const channel = client
-        .channel(rt.topic)
-        .on("broadcast", { event: "refresh" }, refresh)
-        .subscribe((status) => {
-          if (!alive) return;
-          setConnected(status === "SUBSCRIBED");
-          if (status === "SUBSCRIBED") refresh();
-        });
-      disconnect = () => {
-        void client.removeChannel(channel);
-        client.realtime.disconnect();
-      };
-    });
-    return () => {
-      alive = false;
-      disconnect?.();
-      setConnected(false);
-    };
-  }, [me, rt?.key, rt?.topic, rt?.url, refresh]);
+  const { online, connected } = useRealtime(me, data?.realtime, refresh, timeOffset);
   useEffect(() => {
     if (!me) return;
     const timer = setInterval(refresh, connected ? (match ? 6000 : 25000) : match ? 1250 : 3500);
@@ -196,5 +175,131 @@ export function useClub(remembered: boolean, sound: boolean) {
       clearTimeout(timer);
     };
   }, [match, me, sync, refresh, timeOffset]);
-  return { data, result, setResult, sync, refresh, loading, busy, error, setError, offline, timeOffset };
+  return {
+    data,
+    result,
+    setResult,
+    sync,
+    refresh,
+    loading,
+    busy,
+    error,
+    setError,
+    offline,
+    timeOffset,
+    online,
+  };
+}
+
+// A lost phone connection can leave the socket open for a minute. Expire the
+// indicator sooner, with room for a missed renewal. Use the game clock's offset
+// so devices with different clocks agree on when a session expires.
+const renewMs = 8000;
+const expireMs = 20000;
+type PresenceSession = { player: Player; until: number };
+
+function useRealtime(
+  me: Player | undefined,
+  rt: ClubData["realtime"],
+  refresh: () => void,
+  timeOffset: number,
+) {
+  const serverTime = useEffectEvent(() => Date.now() + timeOffset);
+  const [connected, setConnected] = useState(false);
+  const [online, setOnline] = useState<ReadonlySet<Player>>();
+  const [network, setNetwork] = useState(true);
+  useEffect(() => {
+    const update = () => setNetwork(navigator.onLine);
+    update();
+    window.addEventListener("offline", update);
+    window.addEventListener("online", update);
+    return () => {
+      window.removeEventListener("offline", update);
+      window.removeEventListener("online", update);
+    };
+  }, []);
+  useEffect(() => {
+    if (!me || !rt || !network) return;
+    let alive = true,
+      disconnect: (() => void) | undefined;
+    void import("@supabase/supabase-js").then(({ createClient }) => {
+      if (!alive) return;
+      const client = createClient(rt.url, rt.key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      });
+      const channel = client.channel(rt.topic);
+      let joined = false;
+      let renew: ReturnType<typeof setTimeout> | undefined;
+      let expire: ReturnType<typeof setTimeout> | undefined;
+      function readPresence() {
+        if (!alive || !joined) return;
+        clearTimeout(expire);
+        const now = serverTime();
+        const sessions = Object.values(channel.presenceState<PresenceSession>())
+          .flat()
+          .filter((s) => players.includes(s.player) && Number.isFinite(s.until) && s.until > now);
+        const next = new Set(sessions.map((s) => s.player));
+        // Until our own session is confirmed, an empty list can mean that
+        // the channel is still syncing or this tab has lost its connection.
+        if (!me || !next.has(me)) {
+          setOnline(undefined);
+          return;
+        }
+        setOnline((previous) =>
+          previous && players.every((p) => previous.has(p) === next.has(p)) ? previous : next,
+        );
+        if (sessions.length) {
+          const first = Math.min(...sessions.map((s) => s.until));
+          expire = setTimeout(readPresence, Math.min(first - now, expireMs));
+        }
+      }
+      function hide() {
+        clearTimeout(renew);
+        if (joined) void channel.untrack().catch(() => {});
+      }
+      function update() {
+        if (!joined || !alive) return;
+        if (document.hidden || !navigator.onLine) return hide();
+        clearTimeout(renew);
+        // Each tab has its own presence key. Hiding one leaves other tabs alone.
+        void channel.track({ player: me, until: serverTime() + expireMs }).catch(() => {});
+        renew = setTimeout(update, renewMs);
+      }
+      document.addEventListener("visibilitychange", update);
+      window.addEventListener("pagehide", hide);
+      window.addEventListener("pageshow", update);
+      channel
+        .on("broadcast", { event: "refresh" }, refresh)
+        .on("presence", { event: "sync" }, readPresence)
+        .subscribe((status) => {
+          if (!alive) return;
+          joined = status === "SUBSCRIBED";
+          setConnected(joined);
+          if (joined) {
+            update();
+            refresh();
+          } else {
+            clearTimeout(renew);
+            clearTimeout(expire);
+            setOnline(undefined);
+          }
+        });
+      disconnect = () => {
+        clearTimeout(renew);
+        clearTimeout(expire);
+        document.removeEventListener("visibilitychange", update);
+        window.removeEventListener("pagehide", hide);
+        window.removeEventListener("pageshow", update);
+        void client.removeChannel(channel);
+        client.realtime.disconnect();
+      };
+    });
+    return () => {
+      alive = false;
+      disconnect?.();
+      setConnected(false);
+      setOnline(undefined);
+    };
+  }, [me, rt?.key, rt?.topic, rt?.url, refresh, network]);
+  return { online, connected };
 }

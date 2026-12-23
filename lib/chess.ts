@@ -43,6 +43,7 @@ export type Command =
 export type ClubData = {
   me: Player;
   match: Match | null;
+  playingElsewhere: Player[];
   history: Summary[];
   now: number;
   review?: Match;
