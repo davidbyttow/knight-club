@@ -1,0 +1,141 @@
+// Run the built UI against an isolated club response. No real user signs in or gets a push.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const root = process.env.BOT_TEST_URL || "http://127.0.0.1:" + (process.env.PORT || 3000);
+const browser = await chromium.launch();
+const errors = [],
+  actions = [];
+let pending = null;
+async function play(mobile) {
+  const p = await browser.newPage({
+    serviceWorkers: "block",
+    viewport: mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 },
+    isMobile: mobile,
+    hasTouch: mobile,
+  });
+  p.setDefaultTimeout(12000);
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript(() => {
+    window.botReplies = [];
+    const Native = window.Worker;
+    window.Worker = class extends Native {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener("message", (e) => window.botReplies.push(e.data));
+        this.addEventListener("error", () => window.botReplies.push(null));
+      }
+    };
+  });
+  await p.route("**/api/club", (route) => {
+    if (route.request().method() === "POST") {
+      const { action } = route.request().postDataJSON();
+      actions.push(action);
+      if (action === "cancel") pending = null;
+    }
+    return route.fulfill({
+      json: { me: "David", match: pending, history: [], playingElsewhere: [], now: Date.now() },
+    });
+  });
+  const button = (name) => p.getByRole("button", { name, exact: typeof name === "string" });
+  const click = (name) => (mobile ? button(name).tap() : button(name).click());
+  const sign = async () => {
+    await p.goto(root, { waitUntil: "networkidle" });
+    for (let i = 0; i < 4; i++) await click("0");
+    await button("Profile").waitFor();
+  };
+  const move = async (a, b) => {
+    for (const sq of [a, b]) {
+      const square = p.locator('[data-square="' + sq + '"]');
+      if (mobile) await square.tap();
+      else await square.click();
+    }
+  };
+  const finish = async () => {
+    await click("Resign");
+    await p.locator("dialog .primary").click();
+    await button("Rematch").waitFor();
+    assert.equal(await p.locator(".board.enabled").count(), 0);
+  };
+  const myTurn = () => p.locator(".turn-badge.mine").waitFor();
+  await sign();
+  assert.equal(await p.evaluate(() => window.botReplies.length), 0);
+  await click("Bots");
+  assert.equal(await p.locator(".robots button").count(), 3);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await click("Play Pip");
+  await myTurn();
+  assert.equal(await p.locator(".clock").count(), 0);
+  await move("e2", "e4");
+  await click("Undo");
+  await p.waitForTimeout(750);
+  assert.equal(await p.locator(".notation button").count(), 0);
+  await move("d2", "d4");
+  await p.locator(".notation button").nth(1).waitFor();
+  await myTurn();
+  assert.equal(await p.locator(".seat .robot[data-presence]").count(), 0);
+  const san = await p.locator(".notation").innerText();
+  await sign();
+  await myTurn();
+  assert.equal(await p.locator(".notation").innerText(), san);
+  pending = {
+    id: "local-invite",
+    status: "waiting",
+    creator: "Jason",
+    w: "Jason",
+    b: "David",
+    mode: "3+2",
+    moves: [],
+  };
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await click("Decline");
+  await myTurn();
+  assert.equal(await p.locator(".notation").innerText(), san);
+  await click("Undo");
+  await p.locator('[aria-label="d2 White pawn"]').waitFor();
+  await finish();
+  await click("Rematch");
+  await p.locator(".notation .current").waitFor();
+  await myTurn();
+  assert.equal(await p.locator("[data-square]").first().getAttribute("data-square"), "h1");
+  assert.ok(await button("Undo").isDisabled());
+  await finish();
+  await click("New game");
+  for (const [name, mode] of [
+    ["Bolt", "3 + 2"],
+    ["Nova", "5 + 3"],
+  ]) {
+    await click(new RegExp(name));
+    await click("Black");
+    await click(mode);
+    await click("Play " + name);
+    await myTurn();
+    assert.equal(await p.locator(".clock").count(), 2);
+    assert.equal(await p.locator(".game-panel h1").textContent(), mode + " Blitz");
+    assert.equal(await button("Undo").count(), 0);
+    await move("e7", "e5");
+    await p.locator(".notation button").nth(2).waitFor();
+    await myTurn();
+    await click("Flip board");
+    await finish();
+    await click("Previous");
+    await click("New game");
+  }
+  const replies = await p.evaluate(() => window.botReplies);
+  assert.equal(replies.length, 5);
+  assert.ok(replies.every((s) => s?.from && s.to));
+  await click("Friends");
+  await button("Challenge Carlos").waitFor();
+  await p.close();
+  console.log(
+    (mobile ? "Phone" : "Desktop") +
+      " passed all bots, worker replies, clocks, undo, refresh, interruptions, replay and rematch",
+  );
+}
+try {
+  await play(false);
+  await play(true);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(actions, ["login", "login", "cancel", "login", "login", "cancel"]);
+} finally {
+  await browser.close();
+}

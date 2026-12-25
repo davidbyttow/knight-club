@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Bot as Robot,
   ChevronFirst,
   ChevronLast,
   ChevronLeft,
@@ -11,26 +12,18 @@ import {
   History,
   Swords,
   Trophy,
+  Undo2,
   Zap,
 } from "lucide-react";
 import type { Chess, Color, PieceSymbol } from "chess.js";
-import {
-  type Match,
-  type Step,
-  type Player,
-  side,
-  opponent,
-  turn,
-  remaining,
-  replay,
-  opposite,
-} from "../lib/chess";
+import { type Match, type Step, type Player, turn, remaining, replay, opposite } from "../lib/chess";
 import { Piece } from "./Piece";
 import { Avatar, usePlayerStatus } from "./Art";
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Modal } from "./Notifications";
-import type { Actions } from "./Lobby";
+import { difficulty, isBot, type BotMatch } from "../lib/bots";
+import { BotAvatar } from "./Bots";
 
 function clock(ms: number) {
   const s = Math.ceil(ms / 1000);
@@ -70,7 +63,7 @@ function Seat({
   me,
   offset,
 }: {
-  game: Match;
+  game: Match | BotMatch;
   board: Chess;
   color: Color;
   me: Player;
@@ -79,30 +72,33 @@ function Seat({
   const active = game.status === "active" && color === turn(game);
   const [now, tick] = useState(Date.now);
   useEffect(() => {
-    if (active) {
+    if (active && game.mode !== "Untimed") {
       tick(Date.now());
       const timer = setInterval(() => tick(Date.now()), 100);
       return () => clearInterval(timer);
     }
-  }, [active]);
+  }, [active, game.mode]);
   const left = remaining(game, color, now + offset);
   const name = game[color];
-  const boardStarted = game.status === "active" && name !== me ? game.started : undefined;
-  const status = usePlayerStatus(name, boardStarted);
+  const boardStarted =
+    "started" in game && game.status === "active" && name !== me ? game.started : undefined;
+  const robot = isBot(name);
+  const status = usePlayerStatus(robot ? undefined : name, boardStarted);
   return (
     <div className="seat">
       <span className="identity">
-        <Avatar name={name} boardStarted={boardStarted} />
+        {robot ? <BotAvatar name={name} /> : <Avatar name={name} boardStarted={boardStarted} />}
         <span>
           {name}{" "}
           {active ? (
             <small className={me === name ? "turn-badge mine" : "turn-badge"}>
-              {me === name ? "Your move" : "To move"}
+              {me === name ? "Your move" : robot ? "Thinking…" : "To move"}
             </small>
           ) : (
             me === name && <small>You</small>
           )}
           <span className="seat-details">
+            {robot && <small>{difficulty[name]}</small>}
             {boardStarted !== undefined && status && (
               <small className="board-status" data-status={status} aria-live="polite">
                 {status}
@@ -112,10 +108,12 @@ function Seat({
           </span>
         </span>
       </span>
-      <span className={"clock" + (active ? " running" : "") + (left < 20000 ? " low" : "")}>
-        <Clock3 size={20} />
-        {clock(left)}
-      </span>
+      {game.mode !== "Untimed" && (
+        <span className={"clock" + (active ? " running" : "") + (left < 20000 ? " low" : "")}>
+          <Clock3 size={20} />
+          {clock(left)}
+        </span>
+      )}
     </div>
   );
 }
@@ -123,16 +121,25 @@ function Seat({
 export function Game({
   game,
   sound,
-  data,
+  me,
   busy,
-  send,
+  controls,
   offset,
   close,
   review,
   covered,
   reportBoard,
-}: Actions & {
-  game: Match;
+}: {
+  game: Match | BotMatch;
+  me: Player;
+  busy: boolean;
+  controls: {
+    move: (step: Step) => void | Promise<unknown>;
+    resign: () => void;
+    rematch: () => void;
+    draw?: (action: "draw" | "decline") => void;
+    undo?: () => void;
+  };
   sound: boolean;
   offset: number;
   close: () => void;
@@ -140,17 +147,20 @@ export function Game({
   covered: boolean;
   reportBoard: (started: number | null) => void;
 }) {
-  const [flipped, flip] = useState(game.b === data.me);
+  const [flipped, flip] = useState(game.b === me);
   const [confirm, ask] = useState<"resign" | "draw">();
   const [index, seek] = useState<number>();
   const [pending, preview] = useState<Step>();
   const finished = game.status === "finished";
+  const bot = "bot" in game ? game.bot : undefined;
+  const started = "started" in game ? game.started : undefined;
+  const rival = game.w === me ? game.b : game.w;
   const boardArea = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (finished || covered || !boardArea.current) return;
+    if (finished || covered || !boardArea.current || started === undefined) return;
     // Observe the stable board area. The squares remount after each move.
     const observer = new IntersectionObserver(
-      ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? game.started : null),
+      ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? started : null),
       { threshold: 0.2 },
     );
     observer.observe(boardArea.current);
@@ -158,7 +168,7 @@ export function Game({
       observer.disconnect();
       reportBoard(null);
     };
-  }, [finished, covered, game.started, reportBoard]);
+  }, [finished, covered, started, reportBoard]);
   const steps = game.moves;
   const pos = finished ? (index ?? steps.length) : steps.length;
   const board = useMemo(() => {
@@ -171,8 +181,8 @@ export function Game({
     return b;
   }, [steps, pos, finished, pending, busy]);
   const bottom = flipped ? "b" : "w";
-  const mine = side(game, data.me) === turn(game);
-  const playing = [game.w, game.b].includes(data.me);
+  const mine = game[turn(game)] === me;
+  const playing = [game.w, game.b].includes(me);
   const moveList = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = moveList.current;
@@ -180,8 +190,8 @@ export function Game({
     const row = list.querySelector(".current")?.parentElement;
     if (row) list.scrollTop = row.offsetTop - list.offsetHeight / 2;
   }, [pos]);
-  const act = (action: "draw" | "decline" | "resign") => send({ action, id: game.id });
-  const controls = [
+  const offer = "offer" in game ? game.offer : null;
+  const replayControls = [
     [0, "Start", ChevronFirst],
     [pos - 1, "Previous", ChevronLeft],
     [pos + 1, "Next", ChevronRight],
@@ -191,7 +201,7 @@ export function Game({
   return (
     <main className="play live">
       <section className="board-wrap" ref={boardArea}>
-        <Seat board={board} color={opposite(bottom)} game={game} me={data.me} offset={offset} />
+        <Seat board={board} color={opposite(bottom)} game={game} me={me} offset={offset} />
         <Board
           board={board}
           last={pending ?? steps[pos - 1]}
@@ -202,28 +212,37 @@ export function Game({
               enableAudio();
               soundMove(capture);
             }
+            if (bot) return void controls.move(step);
             preview(step);
-            await send({ action: "move", id: game.id, step, ply: steps.length });
+            await controls.move(step);
             preview(undefined);
           }}
         />
-        <Seat board={board} color={bottom} game={game} me={data.me} offset={offset} />
+        <Seat board={board} color={bottom} game={game} me={me} offset={offset} />
       </section>
       <div className="rail">
         <section className="card inset game-panel">
           <div className="title">
             {finished ? (
               <Trophy className="gold-icon" />
+            ) : bot ? (
+              <Robot />
             ) : (
               <Zap className="gold-icon" fill="currentColor" />
             )}
-            <h1>{finished ? result : game.mode.replace("+", " + ") + " Blitz"}</h1>
+            <h1>
+              {finished
+                ? result
+                : game.mode === "Untimed"
+                  ? "Bot practice"
+                  : game.mode.replace("+", " + ") + " Blitz"}
+            </h1>
             <Tools flip={() => flip(!flipped)} />
           </div>
           <p aria-live="polite">
             {finished
-              ? game.reason + " · " + game.mode + " blitz"
-              : (mine ? "Your move" : opponent(game, data.me) + " to move") +
+              ? game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
+              : (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
                 (board.isCheck() ? " · Check" : "")}
           </p>
           <div className="notation" ref={moveList}>
@@ -250,7 +269,7 @@ export function Game({
           {finished ? (
             <>
               <div className="replay-controls">
-                {controls.map(([target, label, Icon]) => (
+                {replayControls.map(([target, label, Icon]) => (
                   <button
                     className="icon"
                     key={label}
@@ -263,13 +282,7 @@ export function Game({
                 ))}
               </div>
               {playing && !review && (
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    send({ action: "challenge", mode: game.mode, opponent: opponent(game, data.me) })
-                  }
-                >
+                <button className="primary" disabled={busy} onClick={controls.rematch}>
                   <Swords />
                   Rematch
                 </button>
@@ -281,21 +294,26 @@ export function Game({
             </>
           ) : (
             <>
-              {game.offer && (
+              {offer && (
                 <div className="draw">
-                  <p>{game.offer === data.me ? "Draw offered" : game.offer + " offers a draw"}</p>
-                  {game.offer !== data.me && (
-                    <button className="primary" disabled={busy} onClick={() => act("draw")}>
+                  <p>{offer === me ? "Draw offered" : offer + " offers a draw"}</p>
+                  {offer !== me && (
+                    <button className="primary" disabled={busy} onClick={() => controls.draw?.("draw")}>
                       Accept draw
                     </button>
                   )}
-                  <button className="plain" disabled={busy} onClick={() => act("decline")}>
-                    {game.offer === data.me ? "Withdraw" : "Decline"}
+                  <button className="plain" disabled={busy} onClick={() => controls.draw?.("decline")}>
+                    {offer === me ? "Withdraw" : "Decline"}
                   </button>
                 </div>
               )}
               <div className="game-actions">
-                {!game.offer && (
+                {game.mode === "Untimed" && (
+                  <button className="secondary" disabled={!controls.undo} onClick={controls.undo}>
+                    <Undo2 /> Undo
+                  </button>
+                )}
+                {!bot && !offer && (
                   <button className="secondary" disabled={busy} onClick={() => ask("draw")}>
                     <Handshake />
                     Offer draw
@@ -316,12 +334,15 @@ export function Game({
           <p>
             {confirm === "draw"
               ? "Your opponent can accept or decline."
-              : "This will give " + opponent(game, data.me) + " the win."}
+              : bot
+                ? "This ends your practice game against " + bot + "."
+                : "This will give " + rival + " the win."}
           </p>
           <button
             className="primary"
             onClick={() => {
-              void act(confirm);
+              if (confirm === "draw") controls.draw?.("draw");
+              else controls.resign();
               ask(undefined);
             }}
           >

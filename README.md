@@ -27,6 +27,14 @@ During a game, **At board** (green) means your opponent has this board on screen
 4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
 5. **Leaderboard** shows all three players and each pairing. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
 
+## Play a bot
+
+Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium) or **Nova** (hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Rematches swap colors.
+
+An active bot game stays in the current browser tab through a refresh. A friend’s invitation pauses it. Decline the invitation or finish the friend match and close the result to resume. You can replay the bot game on its result screen. Bot games stay out of club history, standings and push notifications.
+
+The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a browser worker. The app checks moves and game outcomes with chess.js.
+
 ## Alerts
 
 Each player opts in separately on each device. Choose **Turn on alerts** in the lobby or under the bell, then **Allow**. Tap **Send test notification** to verify delivery to that device. The app confirms when its service worker receives the test. If you see a confirmation but no banner, check the device’s notification settings and Focus mode.
@@ -59,6 +67,7 @@ With the development server running, install Chromium with `npx playwright insta
 
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys.
 
+- `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
 - `npm run test:browser` plays a local match and checks clocks, results and history.
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.

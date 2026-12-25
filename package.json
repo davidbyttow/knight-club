@@ -13,6 +13,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "predev": "node scripts/local.mjs",
     "test:board": "node tests/board.mjs",
+    "test:bots": "node tests/bots.mjs",
     "test:browser": "node --env-file=.env.local tests/browser.mjs",
     "test:presence": "node --env-file=.env.local tests/presence.mjs",
     "test:push": "node --env-file=.env.local tests/push.mjs"
@@ -21,6 +22,7 @@
     "@fontsource-variable/nunito-sans": "5.3.1",
     "@supabase/supabase-js": "2.121.0",
     "chess.js": "1.4.0",
+    "js-chess-engine": "2.4.6",
     "lucide-react": "1.94.0",
     "next": "16.5.3",
     "postgres": "4.3.0",

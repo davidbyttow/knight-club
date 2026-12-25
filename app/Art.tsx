@@ -6,8 +6,9 @@ export const Presence = createContext<{
   playingElsewhere?: Player[];
 }>({});
 
-export function usePlayerStatus(name: Player, boardStarted?: number) {
+export function usePlayerStatus(name: Player | undefined, boardStarted?: number) {
   const { online, playingElsewhere } = useContext(Presence);
+  if (!name) return;
   if (playingElsewhere?.includes(name)) return "In game";
   if (!online) return;
   const tabs = online.filter((s) => s.player === name);

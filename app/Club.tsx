@@ -5,8 +5,9 @@ import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X 
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Avatar, Presence } from "./Art";
-import { gameOver, replay, turn, type Step } from "../lib/chess";
+import { gameOver, opponent, replay, turn, type Step } from "../lib/chess";
 import { useClub } from "./useClub";
+import { useBotGame } from "./useBotGame";
 import { Access } from "./Access";
 import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
 import { Game } from "./Game";
@@ -72,12 +73,15 @@ export default function Club({ remembered }: { remembered: boolean }) {
   const [tab, go] = useState<"Play" | "Leaderboard" | "History">("Play");
   const [review, reviewing] = useState(false);
   const [guestPractice, practice] = useState(false);
+  const [botMode, setBotMode] = useState(false);
   const [modal, show] = useState<"profile" | "alerts">();
   const alerts = useAlerts(data);
   const match = data?.match;
   const live = match?.status === "active";
-  const game = live ? match : result;
-  const toMove = live ? match[turn(match)] : undefined;
+  const computer = useBotGame(data?.me, !!match || !!result, sound);
+  const humanGame = live ? match : result;
+  const game = humanGame ?? computer.game;
+  const toMove = game?.status === "active" ? game[turn(game)] : undefined;
   const myTurn = !!toMove && toMove === data?.me;
   useEffect(() => {
     const status = myTurn ? "Your move" : toMove && toMove + " to move";
@@ -157,7 +161,7 @@ export default function Club({ remembered }: { remembered: boolean }) {
                     onClick={() => navigate(name)}
                   >
                     <Icon size={19} />
-                    {name === "Play" && live && tab !== "Play"
+                    {name === "Play" && toMove && tab !== "Play"
                       ? myTurn
                         ? "Your move"
                         : "Resume"
@@ -248,14 +252,36 @@ export default function Club({ remembered }: { remembered: boolean }) {
       ) : game ? (
         <Game
           key={game.id}
-          {...actions}
+          me={data.me}
+          busy={!!humanGame && busy}
+          controls={
+            humanGame
+              ? {
+                  move: (step) =>
+                    sync({ action: "move", id: humanGame.id, step, ply: humanGame.moves.length }),
+                  rematch: () =>
+                    sync({
+                      action: "challenge",
+                      mode: humanGame.mode,
+                      opponent: opponent(humanGame, data.me),
+                    }),
+                  resign: () => sync({ action: "resign", id: humanGame.id }),
+                  draw: (action) => sync({ action, id: humanGame.id }),
+                }
+              : computer
+          }
           game={game}
           reportBoard={reportBoard}
           covered={!!modal}
           sound={sound}
-          offset={timeOffset}
-          review={review}
+          offset={humanGame ? timeOffset : 0}
+          review={!!humanGame && review}
           close={() => {
+            if (!humanGame) {
+              setBotMode(true);
+              computer.close();
+              return;
+            }
             setResult(undefined);
             if (review) navigate("History");
             reviewing(false);
@@ -265,7 +291,16 @@ export default function Club({ remembered }: { remembered: boolean }) {
         <main className="play lobby">
           <Practice sound={sound} />
           <div className="rail">
-            {match ? <Invitation key={match.id} {...actions} /> : <NewGame {...actions} />}
+            {match ? (
+              <Invitation key={match.id} {...actions} />
+            ) : (
+              <NewGame
+                {...actions}
+                startBot={computer.start}
+                botMode={botMode}
+                setBotMode={setBotMode}
+              />
+            )}
             <AlertPrompt alerts={alerts} open={() => show("alerts")} />
             <Standings data={data} more={() => navigate("Leaderboard")} />
           </div>

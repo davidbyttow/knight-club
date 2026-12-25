@@ -56,7 +56,7 @@ export type ClubData = {
 export const opposite = (c: Color) => (c === "w" ? "b" : "w");
 export const side = (g: Match, me: Player) => (g.w === me ? "w" : "b");
 export const opponent = (g: Match, me: Player) => g[opposite(side(g, me))];
-export const turn = (g: Match): Color => (g.moves.length % 2 ? "b" : "w");
+export const turn = (g: Pick<Match, "moves">): Color => (g.moves.length % 2 ? "b" : "w");
 // Each player has at most one open game. Its current action determines the badge.
 export function actionPlayer(game: Match): Player | null {
   if (game.status === "waiting") return opponent(game, game.creator);
@@ -64,7 +64,11 @@ export function actionPlayer(game: Match): Player | null {
   if (game.status === "active") return game[turn(game)];
   return null;
 }
-export const remaining = (g: Match, color: Color, now: number) =>
+export const remaining = (
+  g: Pick<Match, "status" | "moves" | "clock" | "since">,
+  color: Color,
+  now: number,
+) =>
   Math.max(
     0,
     g.clock[color] - (g.status === "active" && turn(g) === color ? Math.max(0, now - g.since) : 0),

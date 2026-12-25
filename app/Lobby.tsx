@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Bot as Robot,
   Check,
   ChevronRight,
   Clock3,
@@ -9,6 +10,7 @@ import {
   Share2,
   Swords,
   Trophy,
+  UsersRound,
   Zap,
 } from "lucide-react";
 import {
@@ -23,6 +25,7 @@ import {
   type Summary,
 } from "../lib/chess";
 import { Avatar, usePlayerStatus } from "./Art";
+import { BotPicker, type StartBot } from "./Bots";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
 
@@ -38,7 +41,18 @@ function OpponentName({ name }: { name: Player }) {
   );
 }
 
-export function NewGame({ data, busy, send }: Actions) {
+export function NewGame({
+  data,
+  busy,
+  send,
+  startBot,
+  botMode,
+  setBotMode,
+}: Actions & {
+  startBot: StartBot;
+  botMode: boolean;
+  setBotMode: (value: boolean) => void;
+}) {
   const others = players.filter((p) => p !== data.me);
   const [rival, choose] = useState<Player>(others[0]);
   const inGame = usePlayerStatus(rival) === "In game";
@@ -49,44 +63,60 @@ export function NewGame({ data, busy, send }: Actions) {
         <Swords />
         <h1>New game</h1>
       </div>
-      <h3>Opponent</h3>
-      <div className="choices">
-        {others.map((p) => (
+      <div className="opponent-tabs" role="group" aria-label="Play against">
+        <button aria-pressed={!botMode} onClick={() => setBotMode(false)}>
+          <UsersRound size={17} />
+          Friends
+        </button>
+        <button aria-pressed={botMode} onClick={() => setBotMode(true)}>
+          <Robot size={18} />
+          Bots
+        </button>
+      </div>
+      {botMode ? (
+        <BotPicker start={startBot} />
+      ) : (
+        <>
+          <h3>Opponent</h3>
+          <div className="choices">
+            {others.map((p) => (
+              <button
+                key={p}
+                aria-label={p}
+                aria-describedby={"status-" + p}
+                aria-pressed={p === rival}
+                onClick={() => choose(p)}
+              >
+                <Avatar name={p} />
+                <OpponentName name={p} />
+                {p === rival && <Check className="tick" size={17} />}
+              </button>
+            ))}
+          </div>
+          <h3>Time control</h3>
+          <div className="choices clocks">
+            {(Object.keys(modes) as Mode[]).map((m) => (
+              <button key={m} aria-pressed={mode === m} onClick={() => time(m)}>
+                <span>
+                  {m === "3+2" ? <Zap size={21} fill="currentColor" /> : <Clock3 size={21} />}
+                  {m.replace("+", " + ")}
+                </span>
+                <small>
+                  {modes[m][0]} min + {modes[m][1]} sec
+                </small>
+              </button>
+            ))}
+          </div>
           <button
-            key={p}
-            aria-label={p}
-            aria-describedby={"status-" + p}
-            aria-pressed={p === rival}
-            onClick={() => choose(p)}
+            disabled={busy || inGame}
+            className="primary"
+            onClick={() => send({ action: "challenge", opponent: rival, mode })}
           >
-            <Avatar name={p} />
-            <OpponentName name={p} />
-            {p === rival && <Check className="tick" size={17} />}
+            <Swords size={22} />
+            Challenge {rival}
           </button>
-        ))}
-      </div>
-      <h3>Time control</h3>
-      <div className="choices clocks">
-        {(Object.keys(modes) as Mode[]).map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => time(m)}>
-            <span>
-              {m === "3+2" ? <Zap size={21} fill="currentColor" /> : <Clock3 size={21} />}
-              {m.replace("+", " + ")}
-            </span>
-            <small>
-              {modes[m][0]} min + {modes[m][1]} sec
-            </small>
-          </button>
-        ))}
-      </div>
-      <button
-        disabled={busy || inGame}
-        className="primary"
-        onClick={() => send({ action: "challenge", opponent: rival, mode })}
-      >
-        <Swords size={22} />
-        Challenge {rival}
-      </button>
+        </>
+      )}
     </section>
   );
 }
@@ -227,7 +257,9 @@ export function Standings({
     return { ...row, best };
   });
   if (fastest)
-    rows.sort((a, b) => (a.best ? duration(a.best) : Infinity) - (b.best ? duration(b.best) : Infinity));
+    rows.sort(
+      (a, b) => (a.best ? duration(a.best) : Infinity) - (b.best ? duration(b.best) : Infinity),
+    );
   return (
     <section className={"card inset standings" + (more ? " mini" : "")}>
       <div className="title gold">
