@@ -39,9 +39,12 @@ async function sign(player, link = url, mobile = false) {
   });
   await p.addInitScript(() => {
     window.played = [];
+    window.fanfares = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      if (this.buffer) window.played.push(Math.max(...this.buffer.getChannelData(0).map(Math.abs)));
+      if (this.buffer?.duration > 1) window.fanfares++;
+      else if (this.buffer)
+        window.played.push(Math.max(...this.buffer.getChannelData(0).map(Math.abs)));
       return start.apply(this, args);
     };
   });
@@ -162,7 +165,14 @@ try {
   await move(black, "g8", "f6");
   // White's queued Qxf7# should end the game on both devices.
   await Promise.all([button(d, "Rematch").waitFor(), button(c, "Rematch").waitFor()]);
+  await white.getByText("You won!", { exact: true }).waitFor();
+  await white.waitForFunction(() => window.fanfares === 1);
+  await pause(550);
+  await shot(white, "victory");
+  assert.equal(await black.locator(".victory").count(), 0);
+  assert.equal(await black.evaluate(() => window.fanfares), 0);
   for (const p of [d, c]) {
+    assert.match(await p.locator(".seat:has(.winner-badge)").innerText(), new RegExp(state.match.w));
     assert.equal(await p.locator(".turn-badge").count(), 0);
     assert.equal(await p.title(), "Knight Club");
     const sounds = await p.evaluate(() => window.played);
@@ -180,6 +190,7 @@ try {
   await shot(d, "history");
   await d.locator(".record").first().click();
   await button(d, "Back to history").waitFor();
+  assert.equal(await d.locator(".victory").count(), 0);
   await button(d, "Back to history").click();
   await button(c, "Rematch").tap();
   await button(d, "Decline").waitFor();

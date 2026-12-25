@@ -17,6 +17,12 @@ async function play(mobile) {
   p.on("pageerror", (e) => errors.push(e.message));
   await p.addInitScript(() => {
     window.botReplies = [];
+    window.fanfares = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.duration > 1) window.fanfares++;
+      return start.apply(this, args);
+    };
     const Native = window.Worker;
     window.Worker = class extends Native {
       constructor(...args) {
@@ -148,20 +154,69 @@ async function play(mobile) {
   }
   const replies = await p.evaluate(() => window.botReplies);
   assert.equal(replies.length, 8);
+  assert.equal(await p.evaluate(() => window.fanfares), 0, "no victory sound for losses");
   assert.ok(replies.every((s) => s?.from && s.to));
   await click("Friends");
   await button("Challenge Carlos").waitFor();
+
+  // Restore a mate in one and play the winning move through the board.
+  await p.evaluate(() => {
+    sessionStorage.setItem(
+      "bot-game-v1-David",
+      JSON.stringify({
+        id: "mate-in-one",
+        bot: "Nova",
+        me: "David",
+        w: "Nova",
+        b: "David",
+        mode: "Untimed",
+        status: "active",
+        clock: { w: 0, b: 0 },
+        since: Date.now(),
+        winner: null,
+        reason: null,
+        moves: [
+          { from: "f2", to: "f3", san: "f3" },
+          { from: "e7", to: "e5", san: "e5" },
+          { from: "g2", to: "g4", san: "g4" },
+        ],
+      }),
+    );
+  });
+  await sign();
+  await myTurn();
+  if (!mobile) {
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await click("Mute sounds");
+  }
+  await move("d8", "h4");
+  const win = p.locator(".victory");
+  await win.waitFor();
+  await p.waitForTimeout(600);
+  assert.match(await win.innerText(), /You won!\s*Checkmate/);
+  assert.equal(await p.evaluate(() => window.fanfares), mobile ? 1 : 0);
+  assert.equal(await win.evaluate((el) => el.getAnimations({ subtree: true }).length > 0), mobile);
+  if (process.env.VICTORY_SHOTS)
+    await p.screenshot({ path: ".private/victory-" + (mobile ? "phone" : "reduced") + ".png" });
+  if (mobile) await win.waitFor({ state: "detached" });
+  await click("Previous");
+  await win.waitFor({ state: "detached" });
+  await click("End");
+  await p.waitForTimeout(350);
+  assert.equal(await win.count(), 0);
+  assert.equal(await p.evaluate(() => window.fanfares), mobile ? 1 : 0);
   await p.close();
   console.log(
     (mobile ? "Phone" : "Desktop") +
-      " passed all bots, worker replies, clocks, undo, refresh, interruptions, replay and rematch",
+      " passed bots, clocks, undo, refresh, interruptions, replay, rematch and victory",
   );
 }
 try {
   await play(false);
   await play(true);
   assert.deepEqual(errors, []);
-  assert.deepEqual(actions, ["login", "login", "cancel", "login", "login", "cancel"]);
+  const run = ["login", "login", "cancel", "login"];
+  assert.deepEqual(actions, [...run, ...run]);
 } finally {
   await browser.close();
 }

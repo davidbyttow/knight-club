@@ -31,7 +31,8 @@ import { legalPremove } from "../lib/premove";
 import { Piece } from "./Piece";
 import { Avatar, usePlayerStatus } from "./Art";
 import { Board, Tools } from "./Board";
-import { enableAudio, soundMove } from "./sounds";
+import { enableAudio, prepareVictory, soundMove } from "./sounds";
+import { Victory } from "./Victory";
 import { Modal } from "./Notifications";
 import { difficulty, isBot, type BotMatch } from "../lib/bots";
 import { BotAvatar } from "./Bots";
@@ -105,6 +106,10 @@ function Seat({
           {active ? (
             <small className={me === name ? "turn-badge mine" : "turn-badge"}>
               {me === name ? "Your move" : robot ? "Thinking…" : "To move"}
+            </small>
+          ) : game.winner === name ? (
+            <small className="winner-badge">
+              <Trophy size={14} /> Winner
             </small>
           ) : (
             me === name && <small>You</small>
@@ -255,6 +260,9 @@ export function Game({
   const playing = [game.w, game.b].includes(me);
   const player = game.w === me ? "w" : "b";
   const active = playing && game.status === "active";
+  useEffect(() => {
+    if (active && sound) void prepareVictory();
+  }, [active, sound]);
   const mine = liveBoard.turn() === player;
   // A player can queue the next move while the preceding move is saving.
   const ply = steps.length + Number(liveBoard.turn() !== turn(game));
@@ -325,6 +333,9 @@ export function Game({
             else void play(step, capture);
           }}
         />
+        {finished && game.winner === me && !review && !lookingBack && !covered && (
+          <Victory id={game.id} reason={game.reason} sound={sound} />
+        )}
         <Seat board={board} color={bottom} game={game} me={me} offset={offset} />
       </section>
       <div className="rail">

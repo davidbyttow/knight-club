@@ -43,6 +43,7 @@ export function impactSamples(rate: number, capture: boolean) {
 
 let context: AudioContext | undefined;
 const sounds = new Map<boolean, AudioBuffer>();
+let fanfare: Promise<AudioBuffer | undefined> | undefined;
 
 export function enableAudio() {
   if (!window.AudioContext) return;
@@ -63,4 +64,37 @@ export function soundMove(capture = false) {
   source.buffer = buffer;
   source.connect(context.destination);
   source.start();
+}
+
+// Decode once during play so a win can sound right after the final piece lands.
+export function prepareVictory() {
+  const audio = context;
+  if (!audio) return;
+  return (fanfare ??= fetch("/victory.mp3")
+    .then((response) => response.arrayBuffer())
+    .then((bytes) => audio.decodeAudioData(bytes))
+    .catch(() => {
+      fanfare = undefined;
+      return undefined;
+    }));
+}
+
+export function soundVictory() {
+  const audio = context;
+  if (!audio || audio.state !== "running") return;
+  const output = audio.createGain();
+  output.gain.value = 0.46;
+  output.connect(audio.destination);
+  let stopped = false;
+  void prepareVictory()?.then((buffer) => {
+    if (!buffer || stopped || document.hidden) return;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(output);
+    source.start();
+  });
+  return () => {
+    stopped = true;
+    output.disconnect();
+  };
 }
