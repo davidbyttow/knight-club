@@ -271,6 +271,22 @@ nav [aria-current]:after {
 .square.light.marked {
   background: #f5f78c;
 }
+.square.dark.premove {
+  background: #c6685a;
+}
+.square.light.premove {
+  background: #f49b84;
+}
+.square.premove .rank,
+.square.premove .file {
+  color: #6d2823;
+}
+.waiting .square.target:after {
+  background: #8b302d73;
+}
+.waiting .square.capture:after {
+  border-color: #8b302d73;
+}
 .square.threat {
   background: radial-gradient(#f36445 0%, #ee6e4b 50%, #c7855a);
 }
@@ -985,6 +1001,20 @@ nav [aria-current]:after {
 }
 .game-panel p {
   margin: 8px 0 16px;
+}
+.cancel-premove {
+  color: #ffad9a;
+  background: #50342e;
+  border-radius: 7px;
+  padding: 0 9px;
+  margin: -5px 0;
+  height: 2.45em;
+  vertical-align: middle;
+  font-size: 14px;
+  font-weight: 850;
+}
+.cancel-premove:hover {
+  background: #663f37;
 }
 .notation {
   background: #242522;

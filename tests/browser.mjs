@@ -125,15 +125,20 @@ try {
   await white.evaluate(() => delete document.hidden);
   await shot(d, "playing");
   await shot(c, "mobileplay");
+  await black.locator('[data-square="b8"]').click();
+  await black.locator('[data-square="c6"]').click();
+  await button(black, "Cancel premove").waitFor();
+  assert.equal(await black.evaluate(() => window.played.length), 2, "queuing is silent");
   await move(white, "d1", "h5");
-  await assertTurn(black, white);
-  await move(black, "b8", "c6");
+  await white.locator('[aria-label="c6 Black knight"]').waitFor();
   await assertTurn(white, black);
   await move(white, "f1", "c4");
   await assertTurn(black, white);
+  await white.locator('[data-square="h5"]').click();
+  await white.locator('[data-square="f7"]').click();
+  await button(white, "Cancel premove").waitFor();
   await move(black, "g8", "f6");
-  await assertTurn(white, black);
-  await move(white, "h5", "f7"); // Qxf7#
+  // White's queued Qxf7# should end the game on both devices.
   await Promise.all([button(d, "Rematch").waitFor(), button(c, "Rematch").waitFor()]);
   for (const p of [d, c]) {
     assert.equal(await p.locator(".turn-badge").count(), 0);

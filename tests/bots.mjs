@@ -98,6 +98,12 @@ async function play(mobile) {
   await myTurn();
   assert.equal(await p.locator("[data-square]").first().getAttribute("data-square"), "h1");
   assert.ok(await button("Undo").isDisabled());
+  await move("e7", "e5");
+  await move("g8", "f6");
+  await button("Cancel premove").waitFor();
+  await p.locator(".notation button").nth(4).waitFor();
+  await myTurn();
+  assert.equal(await p.locator(".notation button").nth(3).textContent(), "Nf6");
   await finish();
   await click("New game");
   for (const [name, mode] of [
@@ -121,7 +127,7 @@ async function play(mobile) {
     await click("New game");
   }
   const replies = await p.evaluate(() => window.botReplies);
-  assert.equal(replies.length, 5);
+  assert.equal(replies.length, 7);
   assert.ok(replies.every((s) => s?.from && s.to));
   await click("Friends");
   await button("Challenge Carlos").waitFor();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bot as Robot,
@@ -13,10 +13,12 @@ import {
   Swords,
   Trophy,
   Undo2,
+  X,
   Zap,
 } from "lucide-react";
 import type { Chess, Color, PieceSymbol } from "chess.js";
 import { type Match, type Step, type Player, turn, remaining, replay, opposite } from "../lib/chess";
+import { legalPremove } from "../lib/premove";
 import { Piece } from "./Piece";
 import { Avatar, usePlayerStatus } from "./Art";
 import { Board, Tools } from "./Board";
@@ -151,6 +153,8 @@ export function Game({
   const [confirm, ask] = useState<"resign" | "draw">();
   const [index, seek] = useState<number>();
   const [pending, preview] = useState<Step>();
+  const [queued, queue] = useState<{ step: Step; ply: number }>();
+  const cancelPremove = useCallback(() => queue(undefined), []);
   const finished = game.status === "finished";
   const bot = "bot" in game ? game.bot : undefined;
   const started = "started" in game ? game.started : undefined;
@@ -181,8 +185,38 @@ export function Game({
     return b;
   }, [steps, pos, finished, pending, busy]);
   const bottom = flipped ? "b" : "w";
-  const mine = game[turn(game)] === me;
   const playing = [game.w, game.b].includes(me);
+  const player = game.w === me ? "w" : "b";
+  const active = playing && game.status === "active";
+  const mine = board.turn() === player;
+  // A player can queue the next move while the preceding move is saving.
+  const ply = steps.length + Number(board.turn() !== turn(game));
+  const premove = active && !mine && queued?.ply === ply ? queued.step : undefined;
+  async function play(step: Step, capture: boolean) {
+    if (sound) {
+      enableAudio();
+      soundMove(capture);
+    }
+    if (bot) return void controls.move(step);
+    preview(step);
+    await controls.move(step);
+    preview(undefined);
+  }
+  const runPremove = useEffectEvent((step: Step) => {
+    const move = legalPremove(board, step);
+    if (move) void play(step, !!move.captured);
+  });
+  useEffect(() => {
+    if (!queued) return;
+    if (active && !mine && ply === queued.ply) return;
+    // Consume it once, only for the very next reply. An undo, a missed
+    // turn on another device or a failed optimistic move invalidates it.
+    if (active && mine && ply === queued.ply + 1) {
+      if (busy) return;
+      runPremove(queued.step);
+    }
+    cancelPremove();
+  }, [active, mine, queued, ply, busy, cancelPremove]);
   const moveList = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = moveList.current;
@@ -205,17 +239,14 @@ export function Game({
         <Board
           board={board}
           last={pending ?? steps[pos - 1]}
-          enabled={!finished && mine && !busy}
+          enabled={active && (!busy || !mine)}
+          player={active ? player : undefined}
+          queued={premove}
+          cancelPremove={cancelPremove}
           flipped={flipped}
-          onMove={async (step, capture) => {
-            if (sound) {
-              enableAudio();
-              soundMove(capture);
-            }
-            if (bot) return void controls.move(step);
-            preview(step);
-            await controls.move(step);
-            preview(undefined);
+          onMove={(step, capture) => {
+            if (!mine) queue({ step, ply });
+            else void play(step, capture);
           }}
         />
         <Seat board={board} color={bottom} game={game} me={me} offset={offset} />
@@ -240,10 +271,23 @@ export function Game({
             <Tools flip={() => flip(!flipped)} />
           </div>
           <p aria-live="polite">
-            {finished
-              ? game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
-              : (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
-                (board.isCheck() ? " · Check" : "")}
+            {premove ? (
+              <button
+                type="button"
+                className="cancel-premove"
+                aria-label="Cancel premove"
+                onClick={cancelPremove}
+              >
+                Premove {premove.from} → {premove.to}
+                {premove.promotion?.toUpperCase()}
+                <X size={16} />
+              </button>
+            ) : finished ? (
+              game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
+            ) : (
+              (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
+              (board.isCheck() ? " · Check" : "")
+            )}
           </p>
           <div className="notation" ref={moveList}>
             {!steps.length && <span className="empty">No moves yet</span>}

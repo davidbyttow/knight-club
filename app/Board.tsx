@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -7,9 +8,10 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { SQUARES, type Chess, type Square, type PieceSymbol } from "chess.js";
+import { SQUARES, type Chess, type Color, type Square, type PieceSymbol } from "chess.js";
 import { Piece, pieceNames } from "./Piece";
 import type { Step } from "../lib/chess";
+import { premoveTargets } from "../lib/premove";
 import { ArrowDownUp, RotateCcw, Undo2, X } from "lucide-react";
 
 type Grab = {
@@ -37,6 +39,9 @@ type Props = {
   last?: Step;
   flipped: boolean;
   enabled: boolean;
+  player?: Color;
+  queued?: Step;
+  cancelPremove?: () => void;
   onMove: (step: Step, capture: boolean) => void;
 };
 
@@ -92,7 +97,13 @@ function release(grab: RefObject<Grab | null>, returnPiece = false) {
 
 export function Board(props: Props) {
   const drop = useRef<Drop | null>(null);
-  return <Position key={props.board.fen() + Number(props.flipped)} {...props} drop={drop} />;
+  // Keep a selection or a drag alive if the opponent replies mid-gesture.
+  // Remount when we move, flip, undo or switch to a replay.
+  const { board, player } = props;
+  const key = player
+    ? board.moveNumber() + Number(player === "w" && board.turn() === "b")
+    : board.fen();
+  return <Position key={key + ":" + props.flipped} {...props} drop={drop} />;
 }
 
 function Position({
@@ -100,6 +111,9 @@ function Position({
   last,
   flipped,
   enabled,
+  player,
+  queued,
+  cancelPremove,
   onMove,
   drop,
 }: Props & { drop: RefObject<Drop | null> }) {
@@ -107,10 +121,12 @@ function Position({
   const [promotion, promote] = useState<Step | null>(null);
   const grab = useRef<Grab | null>(null);
   const arrival = useRef<HTMLButtonElement>(null);
-  const legal = useMemo(
-    () => (source ? board.moves({ square: source, verbose: true }) : []),
-    [board, source],
-  );
+  const color = player ?? board.turn();
+  const waiting = color !== board.turn();
+  const legal = useMemo(() => {
+    if (!source || board.get(source)?.color !== color) return [];
+    return waiting ? premoveTargets(board, source) : board.moves({ square: source, verbose: true });
+  }, [board, color, source, waiting]);
   const check = board.inCheck();
 
   // The new position mounts before paint. Start its animation at the release
@@ -124,6 +140,23 @@ function Position({
     }
   }, [drop, last?.from, last?.to]);
 
+  useLayoutEffect(() => {
+    if (source && board.get(source)?.color !== color) {
+      release(grab);
+      select(null);
+    }
+    if (
+      promotion &&
+      !waiting &&
+      !board
+        .moves({ square: promotion.from, verbose: true })
+        .some((move) => move.to === promotion.to && move.isPromotion())
+    ) {
+      drop.current = null;
+      promote(null);
+    }
+  }, [board, color, source, promotion, waiting, drop]);
+
   function choose(square: Square, transform?: string) {
     if (!enabled || promotion) return;
     if (source) {
@@ -131,18 +164,19 @@ function Position({
       if (move) {
         select(null);
         const step = { from: source, to: square };
-        if (transform) drop.current = { ...step, transform };
+        if (transform && !waiting) drop.current = { ...step, transform };
         if (move.isPromotion()) promote(step);
         else onMove(step, !!move.captured);
         return;
       }
     }
-    select(source !== square && board.get(square)?.color === board.turn() ? square : null);
+    select(source !== square && board.get(square)?.color === color ? square : null);
   }
 
   function down(e: PointerEvent<HTMLButtonElement>, square: Square) {
     if (!enabled || !e.isPrimary || e.button !== 0 || promotion || grab.current) return;
-    if (board.get(square)?.color !== board.turn()) {
+    if (queued) cancelPremove?.();
+    if (board.get(square)?.color !== color || legal.some((m) => m.to === square)) {
       choose(square);
       return;
     }
@@ -211,6 +245,13 @@ function Position({
     release(grab, true);
     select(null);
   }
+  const clear = useCallback(() => {
+    release(grab, true);
+    select(null);
+    drop.current = null;
+    promote(null);
+    cancelPremove?.();
+  }, [drop, cancelPremove]);
   useEffect(() => {
     function measure() {
       const g = grab.current;
@@ -225,9 +266,7 @@ function Position({
     }
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        reset();
-        drop.current = null;
-        promote(null);
+        clear();
       }
     }
     window.addEventListener("keydown", escape);
@@ -241,13 +280,16 @@ function Position({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure);
     };
-  }, [drop]);
+  }, [clear]);
   return (
     <div
-      className={"board" + (enabled ? " enabled" : "")}
+      className={"board" + (enabled ? " enabled" : "") + (waiting ? " waiting" : "")}
       role="group"
       aria-label="Chessboard"
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (!(e.nativeEvent instanceof PointerEvent) || e.nativeEvent.pointerType !== "touch") clear();
+      }}
     >
       {(flipped ? [...SQUARES].reverse() : SQUARES).map((sq, i) => {
         const p = board.get(sq);
@@ -256,6 +298,7 @@ function Position({
         const dx = arrived ? (last.from.charCodeAt(0) - sq.charCodeAt(0)) * direction : 0;
         const dy = arrived ? (Number(sq[1]) - Number(last.from[1])) * direction : 0;
         const marked = source === sq || last?.from === sq || last?.to === sq;
+        const premove = queued?.from === sq || queued?.to === sq;
         const target = legal.some((m) => m.to === sq);
         const threat = check && p?.type === "k" && p.color === board.turn();
         const name = p ? (p.color === "w" ? "White " : "Black ") + pieceNames[p.type] : "empty";
@@ -265,15 +308,16 @@ function Position({
             ref={arrived ? arrival : undefined}
             data-square={sq}
             aria-label={sq + " " + name}
-            aria-pressed={source === sq}
-            tabIndex={enabled && (target || p?.color === board.turn()) ? 0 : -1}
+            aria-pressed={source === sq || premove}
+            tabIndex={enabled && (target || p?.color === color) ? 0 : -1}
             className={[
               "square",
               board.squareColor(sq),
               marked ? "marked" : "",
+              premove ? "premove" : "",
               threat ? "threat" : "",
               target ? (p ? "capture" : "target") : "",
-              enabled && p?.color === board.turn() ? "grab" : "",
+              enabled && p?.color === color ? "grab" : "",
               arrived ? "arrived" : "",
             ].join(" ")}
             style={
@@ -282,7 +326,10 @@ function Position({
                 : undefined
             }
             onClick={(e) => {
-              if (e.detail === 0) choose(sq);
+              if (e.detail === 0) {
+                if (queued) cancelPremove?.();
+                choose(sq);
+              }
             }}
             onPointerDown={(e) => down(e, sq)}
             onPointerMove={move}
@@ -309,7 +356,7 @@ function Position({
                   promote(null);
                 }}
               >
-                <Piece type={type} color={board.turn()} />
+                <Piece type={type} color={color} />
               </button>
             ))}
             <button
