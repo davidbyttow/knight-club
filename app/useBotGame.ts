@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { type Color } from "chess.js";
-import { type Player, type Step, remaining, replay, turn } from "../lib/chess";
+import { type Player, type Step, remaining, replay, runningClock, turn } from "../lib/chess";
 import {
   botPly,
   endBot,
@@ -47,7 +47,7 @@ export function useBotGame(me: Player | undefined, interrupted: boolean, sound: 
 
   // A friend's invitation or live game takes priority. Resume on the same turn.
   useEffect(() => {
-    if (!game || game.status !== "active") return;
+    if (!game || !runningClock(game)) return;
     if (interrupted && paused === undefined) pause(Date.now());
     if (!interrupted && paused !== undefined) {
       set({ ...game, since: game.since + Date.now() - paused });
@@ -62,7 +62,7 @@ export function useBotGame(me: Player | undefined, interrupted: boolean, sound: 
     if (!game || interrupted || paused !== undefined || game.status !== "active") return;
     const color = turn(game);
     let deadline: ReturnType<typeof setTimeout> | undefined;
-    if (game.mode !== "Untimed") {
+    if (runningClock(game)) {
       const end = game.since + game.clock[color];
       deadline = setTimeout(
         () => {

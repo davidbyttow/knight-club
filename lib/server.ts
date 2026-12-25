@@ -104,8 +104,7 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
     };
   }
   if (action === "accept" && game.status === "ready") {
-    // The challenger opens the board to start the clock. Combine acceptance
-    // and the first turn when the challenger plays White.
+    // Combine acceptance and the first turn when the challenger plays White.
     return {
       ...base,
       isTurn: target === game.w,
@@ -114,7 +113,7 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
         other +
         " accepted your " +
         game.mode +
-        " challenge. Tap to start as " +
+        " challenge. Tap to play as " +
         (target === game.w ? "White." : "Black."),
       expires: Date.now() + 1800000,
     };
@@ -132,7 +131,8 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
     body: last
       ? other + " played " + last.san + ". Tap to return to the board."
       : other + " is ready. You play White.",
-    expires: game.since + game.clock[turn(game)],
+    // White's opening turn has no clock deadline. Use the invitation TTL.
+    expires: last ? game.since + game.clock[turn(game)] : Date.now() + 1800000,
   };
 }
 

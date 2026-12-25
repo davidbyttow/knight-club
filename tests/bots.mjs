@@ -122,6 +122,8 @@ async function play(mobile) {
     await click("Play " + name);
     await myTurn();
     assert.equal(await p.locator(".clock").count(), 2);
+    await p.locator(".seat:has(.turn-badge.mine) .clock.running").waitFor();
+    assert.equal(await p.locator(".clock").first().textContent(), name === "Bolt" ? "3:02" : "5:03");
     assert.equal(await p.locator(".game-panel h1").textContent(), mode + " Blitz");
     assert.equal(await button("Undo").count(), 0);
     await move("e7", "e5");
@@ -130,10 +132,22 @@ async function play(mobile) {
     await click("Flip board");
     await finish();
     await click("Previous");
+    if (name === "Bolt") {
+      await click("Rematch");
+      await myTurn();
+      await p.waitForTimeout(1250);
+      assert.equal(await p.locator(".clock.running").count(), 0);
+      assert.deepEqual(await p.locator(".clock").allTextContents(), ["3:00", "3:00"]);
+      await move("d2", "d4");
+      await p.locator(".seat:has(.turn-badge:not(.mine)) .clock.running").waitFor();
+      assert.equal(await p.locator(".clock").last().textContent(), "3:02");
+      await myTurn();
+      await finish();
+    }
     await click("New game");
   }
   const replies = await p.evaluate(() => window.botReplies);
-  assert.equal(replies.length, 7);
+  assert.equal(replies.length, 8);
   assert.ok(replies.every((s) => s?.from && s.to));
   await click("Friends");
   await button("Challenge Carlos").waitFor();

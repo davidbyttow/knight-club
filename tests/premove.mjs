@@ -36,6 +36,7 @@ async function test(mobile) {
     const { from, to, san, promotion } = board.move(step);
     game.moves.push({ from, to, san, promotion });
     game.since = Date.now();
+    if (game.moves.length === 1) game.started = game.since;
   }
   function start(id, white, ...moves) {
     board = new Chess();
@@ -46,8 +47,9 @@ async function test(mobile) {
       b: white ? "Carlos" : "David",
       status: "active",
       mode: "3+2",
-      started: Date.now(),
-      since: Date.now(),
+      created: Date.now(),
+      started: 0,
+      since: 0,
       clock: { w: 180000, b: 180000 },
       moves: [],
       offer: null,
@@ -75,10 +77,13 @@ async function test(mobile) {
   await page.goto(root, { waitUntil: "networkidle" });
   for (let i = 0; i < 4; i++) await tap(button("0"));
   await waitRival();
+  assert.equal(await page.locator(".clock.running").count(), 0);
+  await button("Cancel game").waitFor();
   await move("e7", "e5");
   await cancel.waitFor();
   assert.equal(await page.locator(".premove").count(), 2);
   assert.equal(await page.locator(".notation button").count(), 0);
+  assert.deepEqual(await page.locator(".clock").allTextContents(), ["3:00", "3:00"]);
   assert.equal(posted.length, 0);
   if (process.env.PREMOVE_SHOTS)
     await page.screenshot({ path: ".private/premove-" + (mobile ? "phone" : "desktop") + ".png" });
@@ -107,6 +112,8 @@ async function test(mobile) {
   await refresh();
   await page.locator('[aria-label="f6 Black knight"]').waitFor();
   await page.locator(".notation button").nth(1).waitFor();
+  await page.locator(".clock.running").waitFor();
+  assert.equal(await button("Cancel game").count(), 0);
   assert.equal(posted.length, 1);
   assert.deepEqual(posted[0].step, { from: "g8", to: "f6" });
   await cancel.waitFor({ state: "detached" });

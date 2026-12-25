@@ -6,7 +6,9 @@ import {
   actionPlayer,
   gameOver,
   ranking,
+  remaining,
   replay,
+  runningClock,
   turn,
   type Match,
   type Mode,
@@ -41,7 +43,24 @@ test("only the invited player may accept, and either side may cancel before star
   assert.throws(() => challenge("Carlos", "Carlos", "3+2", 0));
   assert.throws(() => challenge("Carlos", "Jason", "1+0" as Mode, 0));
 });
-test("both increments are applied only to legal moves and clocks never use client time", () => {
+test("neither player can lose before the first legal move and either can cancel", () => {
+  const g = ready();
+  const late = 86400000;
+  assert.equal(runningClock(g), undefined);
+  assert.equal(expire(g, late), false);
+  assert.equal(remaining(g, "w", late), 180000);
+  assert.equal(remaining(g, "b", late), 180000);
+  assert.throws(() => move(g, "a1", "a3", late));
+  assert.equal(g.started, 0);
+  assert.equal(g.since, 0);
+  assert.equal(g.moves.length, 0);
+  for (const me of [g.w, g.b]) {
+    assert.throws(() => play(g, me, { action: "draw", id: g.id }, late));
+    assert.throws(() => play(g, me, { action: "resign", id: g.id }, late));
+    assert.equal(play(g, me, { action: "cancel", id: g.id }, late), null);
+  }
+});
+test("White's legal opening starts Black's clock and both moves earn increments", () => {
   for (const [mode, initial, increment] of [
     ["3+2", 180000, 2000],
     ["5+3", 300000, 3000],
@@ -49,9 +68,12 @@ test("both increments are applied only to legal moves and clocks never use clien
     const g = ready(mode);
     assert.throws(() => move(g, "a1", "a3", 3000));
     assert.equal(g.clock.w, initial);
-    assert.equal(g.since, 1000);
+    assert.equal(g.since, 0);
     move(g, "e2", "e4", 5500);
-    assert.equal(g.clock.w, initial - 4500 + increment);
+    assert.equal(g.started, 5500);
+    assert.equal(g.since, 5500);
+    assert.equal(runningClock(g), "b");
+    assert.equal(g.clock.w, initial + increment);
     assert.equal(g.clock.b, initial);
     assert.throws(() =>
       play(g, "David", { action: "move", id: g.id, ply: 1, step: { from: "a7", to: "a5" } }, 6500),
@@ -60,6 +82,8 @@ test("both increments are applied only to legal moves and clocks never use clien
       play(g, "Carlos", { action: "move", id: g.id, ply: 0, step: { from: "a7", to: "a5" } }, 6500),
     );
     move(g, "e7", "e5", 9000);
+    assert.equal(g.started, 5500);
+    assert.equal(remaining(g, "w", 10500), initial + increment - 1500);
     assert.equal(g.clock.b, initial - 3500 + increment);
     assert.throws(() => play(g, "David", { action: "cancel", id: g.id }, 10000));
   }
@@ -67,12 +91,14 @@ test("both increments are applied only to legal moves and clocks never use clien
 test("a late move flags the player, with the original deadline preserved", () => {
   const g = ready();
   move(g, "a2", "a4", 191000);
-  assert.equal(g.winner, "Carlos");
-  assert.equal(g.ended, 181000);
-  assert.equal(g.moves.length, 0);
-  assert.equal(g.clock.w, 0);
+  assert.equal(g.started, 191000);
+  move(g, "e7", "e5", 400000);
+  assert.equal(g.winner, "David");
+  assert.equal(g.ended, 371000);
+  assert.equal(g.moves.length, 1);
+  assert.equal(g.clock.b, 0);
   assert.equal(expire(g, 900000), false);
-  assert.throws(() => move(g, "a2", "a4", 200000));
+  assert.throws(() => move(g, "e7", "e5", 500000));
 });
 test("checkmate, replay and standings agree", () => {
   const g = ready();
@@ -94,8 +120,8 @@ test("checkmate, replay and standings agree", () => {
 });
 test("draw agreement, resigning and automatic repetition", () => {
   const g = ready();
-  play(g, "David", { action: "draw", id: g.id }, 1200);
   move(g, "e2", "e4", 1400);
+  play(g, "David", { action: "draw", id: g.id }, 1500);
   move(g, "e7", "e5", 1600);
   assert.equal(g.offer, null);
   play(g, "David", { action: "draw", id: g.id }, 1700);
@@ -103,6 +129,7 @@ test("draw agreement, resigning and automatic repetition", () => {
   assert.equal(g.reason, "Agreement");
   assert.equal(g.winner, null);
   const next = ready();
+  move(next, "e2", "e4", 1100);
   play(next, "Carlos", { action: "resign", id: next.id }, 1200);
   assert.equal(next.winner, "David");
   const rep = ready();
@@ -161,6 +188,7 @@ test("notifications and badges follow the next player for either initial color",
     assert.equal(actionPlayer(g), g.w);
     assert.equal(noticeFor(g, "start")?.target, first ? undefined : "David");
     assert.equal(noticeFor(g, "start")?.isTurn, first ? undefined : true);
+    if (!first) assert.ok(noticeFor(g, "start")!.expires > Date.now());
     move(g, "f2", "f3", 250);
     const alert = noticeFor(g, "move");
     assert.equal(alert?.target, g.b);

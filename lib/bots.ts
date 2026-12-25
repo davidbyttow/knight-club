@@ -54,6 +54,7 @@ export function startBot(me: Player, bot: Bot, color: Color, mode: BotMode, now:
 export function endBot(game: BotMatch, now: number, reason: "Resignation" | "Time"): BotMatch {
   const color = turn(game);
   const left = remaining(game, color, now);
+  if (reason === "Time" && (game.mode === "Untimed" || left > 0)) return game;
   let winner: BotMatch["winner"] = game.bot;
   if (game.mode !== "Untimed" && left === 0) {
     reason = "Time";

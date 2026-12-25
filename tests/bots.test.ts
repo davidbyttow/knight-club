@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Chess } from "chess.js";
 import { botPly, bots, endBot, startBot, takeBack } from "../lib/bots";
 import { chooseMove } from "../lib/botEngine";
-import { replay, turn } from "../lib/chess";
+import { remaining, replay, runningClock, turn } from "../lib/chess";
 
 test("all three bots play both colors and take a forced mate", () => {
   for (const bot of bots) {
@@ -33,22 +33,27 @@ test("untimed undo goes back to the player's turn even during search", () => {
   assert.equal(endBot(next, 602000, "Resignation").winner, "Pip");
 });
 
-test("bot games apply both increments and expire at the deadline", () => {
+test("bot games wait for White, apply both increments and expire at the deadline", () => {
   for (const [mode, base, bonus] of [
     ["3+2", 180000, 2000],
     ["5+3", 300000, 3000],
   ] as const) {
     const g = startBot("Jason", "Bolt", "w", mode, 1000);
-    const a = botPly(g, { from: "d2", to: "d4" }, 4800);
-    assert.equal(a.clock.w, base - 3800 + bonus);
+    const opening = 86400000;
+    assert.equal(runningClock(g), undefined);
+    assert.equal(remaining(g, "w", opening), base);
+    assert.equal(endBot(g, opening, "Time"), g);
+    const a = botPly(g, { from: "d2", to: "d4" }, opening);
+    assert.equal(runningClock(a), "b");
+    assert.equal(a.clock.w, base + bonus);
     assert.equal(takeBack(a), undefined);
-    const b = botPly(a, { from: "d7", to: "d5" }, 5800);
+    const b = botPly(a, { from: "d7", to: "d5" }, opening + 1000);
     assert.equal(b.clock.b, base - 1000 + bonus);
-    const late = botPly(b, { from: "c2", to: "c4" }, 5800 + b.clock.w);
+    const late = botPly(b, { from: "c2", to: "c4" }, b.since + b.clock.w);
     assert.equal(late.reason, "Time");
     assert.equal(late.winner, "Bolt");
     assert.equal(late.moves.length, 2);
-    assert.equal(endBot(a, 4800 + base, "Time").winner, "Jason");
+    assert.equal(endBot(a, opening + base, "Time").winner, "Jason");
   }
 });
 

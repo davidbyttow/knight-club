@@ -6,15 +6,15 @@ export const Presence = createContext<{
   playingElsewhere?: Player[];
 }>({});
 
-export function usePlayerStatus(name: Player | undefined, boardStarted?: number) {
+export function usePlayerStatus(name: Player | undefined, boardCreated?: number) {
   const { online, playingElsewhere } = useContext(Presence);
   if (!name) return;
   if (playingElsewhere?.includes(name)) return "In game";
   if (!online) return;
   const tabs = online.filter((s) => s.player === name);
   if (!tabs.length) return "Offline";
-  if (boardStarted !== undefined) {
-    if (tabs.some((s) => s.board === boardStarted)) return "At board";
+  if (boardCreated !== undefined) {
+    if (tabs.some((s) => s.board === boardCreated)) return "At board";
     if (tabs.every((s) => s.board !== undefined)) return "Away";
   }
   return "Online";
@@ -122,8 +122,8 @@ export function Forest() {
   );
 }
 
-export function Avatar({ name, boardStarted }: { name: Player; boardStarted?: number }) {
-  const status = usePlayerStatus(name, boardStarted);
+export function Avatar({ name, boardCreated }: { name: Player; boardCreated?: number }) {
+  const status = usePlayerStatus(name, boardCreated);
   const label = status && name + " · " + status;
   return (
     <span

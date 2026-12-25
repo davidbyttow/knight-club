@@ -7,7 +7,7 @@ import {
   type PlayerSession,
   players,
   remaining,
-  turn,
+  runningClock,
 } from "../lib/chess";
 import { soundMove } from "./sounds";
 
@@ -169,8 +169,8 @@ export function useClub(remembered: boolean, sound: boolean) {
     start();
     document.addEventListener("visibilitychange", start);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (match.status === "active")
-      timer = setTimeout(refresh, remaining(match, turn(match), Date.now() + timeOffset) + 150);
+    const color = runningClock(match);
+    if (color) timer = setTimeout(refresh, remaining(match, color, Date.now() + timeOffset) + 150);
     return () => {
       document.removeEventListener("visibilitychange", start);
       clearTimeout(timer);
@@ -212,9 +212,9 @@ function useRealtime(
   const [online, setOnline] = useState<readonly PlayerSession[]>();
   const board = useRef<number | null>(null);
   const publish = useRef<() => void>(undefined);
-  const reportBoard = useCallback((started: number | null) => {
-    if (board.current === started) return;
-    board.current = started;
+  const reportBoard = useCallback((created: number | null) => {
+    if (board.current === created) return;
+    board.current = created;
     publish.current?.();
   }, []);
   const [network, setNetwork] = useState(true);

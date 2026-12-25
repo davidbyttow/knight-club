@@ -40,7 +40,7 @@ export type Command =
   | { action: "challenge"; opponent: Player; mode: Mode }
   | { action: "accept" | "cancel" | "start" | "resign" | "draw" | "decline" | "review"; id: string }
   | { action: "move"; id: string; ply: number; step: Step };
-// A visible tab reports the start time of the live board on screen, or null
+// A visible tab reports the creation time of the live board on screen, or null
 // elsewhere in the app. Older tabs only report the player.
 export type PlayerSession = { player: Player; board?: number | null };
 export type ClubData = {
@@ -64,15 +64,18 @@ export function actionPlayer(game: Match): Player | null {
   if (game.status === "active") return game[turn(game)];
   return null;
 }
-export const remaining = (
-  g: Pick<Match, "status" | "moves" | "clock" | "since">,
-  color: Color,
-  now: number,
-) =>
-  Math.max(
-    0,
-    g.clock[color] - (g.status === "active" && turn(g) === color ? Math.max(0, now - g.since) : 0),
-  );
+
+type ClockState = Pick<Match, "status" | "moves" | "clock" | "since"> & { mode: Mode | "Untimed" };
+
+// White has the turn when the board opens, but only a committed move starts a clock.
+export function runningClock(g: ClockState): Color | undefined {
+  if (g.status === "active" && g.mode !== "Untimed" && g.moves.length > 0) return turn(g);
+}
+
+export function remaining(g: ClockState, color: Color, now: number) {
+  const elapsed = runningClock(g) === color ? Math.max(0, now - g.since) : 0;
+  return Math.max(0, g.clock[color] - elapsed);
+}
 
 export function replay(moves: Step[], end = moves.length) {
   const game = new Chess();

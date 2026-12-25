@@ -166,10 +166,10 @@ export function Invitation({ data, busy, send }: Actions) {
       <h1>{ready || sent ? "Waiting for " + them : them + " challenged you"}</h1>
       <p>
         {ready
-          ? "The clock starts when the challenger returns."
+          ? "The board opens when the challenger returns. Clocks start on White’s first move."
           : sent
-            ? "You can practice while you wait. Keep this screen open to start as soon as they accept."
-            : "Accept to join the board. The clock starts once " + them + " is back."}
+            ? "Practice while you wait. Clocks start on White’s first move."
+            : "Accept to join the board. Clocks start on White’s first move."}
       </p>
       {!ready &&
         (sent ? (

@@ -139,8 +139,11 @@ try {
   await click(d, "Flip board");
   await check(d, ".seat", "Carlos", "At board");
   console.log("On-screen game, switching views, profile, multiple devices and flipped board passed");
-  await click(d, "Resign");
-  await d.locator("dialog .primary").click();
+  await click(d, "Cancel game");
+  await player.locator(".new-game").waitFor();
+  const after = await (await d.request.get(root + "/api/club")).json();
+  assert.equal(after.match, null);
+  assert.ok(!after.history.some((game) => game.id === match.id));
   await check(j, ".choices", "David", "Online");
   await d.locator(".board-status").waitFor({ state: "detached" });
   assert.ok(await challenge.isEnabled());

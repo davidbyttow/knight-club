@@ -266,6 +266,7 @@ export default function Club({ remembered }: { remembered: boolean }) {
                       opponent: opponent(humanGame, data.me),
                     }),
                   resign: () => sync({ action: "resign", id: humanGame.id }),
+                  cancel: () => sync({ action: "cancel", id: humanGame.id }),
                   draw: (action) => sync({ action, id: humanGame.id }),
                 }
               : computer

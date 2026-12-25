@@ -9,6 +9,7 @@ import {
   turn,
   opposite,
   remaining,
+  runningClock,
   gameOver,
   replay,
   modes,
@@ -65,8 +66,8 @@ function finish(g: Match, now: number, reason: Reason, winner: Player | null) {
 }
 
 export function expire(g: Match, now: number) {
-  const c = turn(g);
-  if (g.status !== "active" || remaining(g, c, now) > 0) return false;
+  const c = runningClock(g);
+  if (!c || remaining(g, c, now) > 0) return false;
   const other = opposite(c);
   const pieces = replay(g.moves)
     .board()
@@ -86,7 +87,6 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
   }
   if (g.status === "ready" && cmd.action === "start" && me === g.creator) {
     g.status = "active";
-    g.started = g.since = now;
     return g;
   }
   if (g.status === "waiting" || g.status === "ready") {
@@ -94,6 +94,10 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
     throw new ClubError("The game hasn't started.");
   }
   if (g.status !== "active") throw new ClubError("This game is over.");
+  if (!g.moves.length && cmd.action !== "move") {
+    if (cmd.action === "cancel") return null;
+    throw new ClubError("White hasn't made the first move yet.");
+  }
   const c = turn(g);
   if (cmd.action === "resign") {
     finish(g, now, "Resignation", me === g.w ? g.b : g.w);
@@ -120,6 +124,7 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
       throw new ClubError("That move isn't legal.");
     }
     g.clock[c] = remaining(g, c, now) + modes[g.mode][1] * 1000;
+    if (!g.moves.length) g.started = now;
     g.since = now;
     g.moves.push({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });
     if (g.offer !== me) g.offer = null;

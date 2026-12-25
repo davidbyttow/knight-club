@@ -23,7 +23,7 @@ During a game, **At board** (green) means your opponent has this board on screen
 
 1. Select a friend and choose **3 + 2** or **5 + 3**. Each player gets three or five minutes, with two or three seconds added after each legal move.
 2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Each player can have one pending or live game at a time. You can cancel a pending game.
-3. After acceptance, play starts as soon as the challenger has the app in the foreground. Once started, clocks run even if someone closes the app. Return to the site to resume. The first game assigns colors at random. Subsequent games between the same players swap colors.
+3. After acceptance, the board opens when the challenger has the app in the foreground. Either player can cancel without a result until White makes the first legal move. That move earns White the usual increment and starts Black’s clock. Match duration starts then, too. Clocks keep running if someone closes the app. The first game assigns colors at random. Subsequent games between the same players swap colors.
 4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
 5. **Leaderboard** shows all three players and each pairing. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
 
@@ -41,7 +41,7 @@ Knight Club checks the move again after your opponent replies. If it’s legal, 
 
 ## Play a bot
 
-Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium) or **Nova** (hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Rematches swap colors.
+Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium) or **Nova** (hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Clocks start on White’s first move, including when the bot plays White. Rematches swap colors.
 
 An active bot game stays in the current browser tab through a refresh. A friend’s invitation pauses it. Decline the invitation or finish the friend match and close the result to resume. You can replay the bot game on its result screen. Bot games stay out of club history, standings and push notifications.
 
@@ -62,7 +62,7 @@ On iPhone or iPad, open the site in Safari, use **Share → Add to Home Screen**
 1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
 2. Copy [.env.example](.env.example) to `.env.local`. Set `DATABASE_URL` to the connection string for that login. For Supabase, use the transaction pooler on port 6543. The app verifies the pooler certificate using the public CA in [lib/ca.ts](lib/ca.ts).
 3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The three player names are defined in [lib/chess.ts](lib/chess.ts).
-4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Presence tracks each connected tab by player name and a random tab ID. Broadcast shares screen visibility, an expiry time and the start time of any live board on screen. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
+4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Presence tracks each connected tab by player name and a random tab ID. Broadcast shares screen visibility, an expiry time and the creation time of any live board on screen. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
 5. For push alerts, run `npx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and an HTTPS site URL for `VAPID_SUBJECT`. Restart the development server after changing variables.
 
 To deploy on Vercel, set the corresponding production environment variables in your Vercel project. Keep credentials, private keys and player codes out of source control.

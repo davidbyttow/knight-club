@@ -101,8 +101,10 @@ try {
   const c = await sign("CARLOS", link, true);
   await shot(c, "join");
   await button(c, "Accept challenge").tap();
-  await Promise.all([button(c, "Offer draw").waitFor(), button(d, "Offer draw").waitFor()]);
+  await Promise.all([button(c, "Cancel game").waitFor(), button(d, "Cancel game").waitFor()]);
   const state = await (await d.request.get(url + "/api/club")).json();
+  assert.equal(state.match.started, 0);
+  assert.equal(state.match.since, 0);
   console.log("active", state.match.status, state.match.mode, state.match.w);
 
   const [white, black] = state.match.w === "David" ? [d, c] : [c, d];
@@ -113,16 +115,30 @@ try {
     assert.match(await other.title(), /to move · Knight Club/);
   };
   await assertTurn(white, black);
+  await pause(1300);
+  for (const p of [white, black]) {
+    assert.deepEqual(await p.locator(".clock").allTextContents(), ["5:00", "5:00"]);
+    assert.equal(await p.locator(".clock.running").count(), 0);
+    assert.equal(await button(p, "Resign").count(), 0);
+  }
+  await shot(c, "firstmove");
   await button(black, "History").click();
   await move(white, "e2", "e4");
   await button(black, "Your move").click();
   await assertTurn(black, white);
+  const opened = (await (await d.request.get(url + "/api/club")).json()).match;
+  assert.ok(opened.started >= state.now + 1000);
+  assert.equal(opened.started, opened.since);
+  assert.equal(opened.clock.w, 303000);
+  await button(white, "Offer draw").waitFor();
+  await black.locator(".seat:has(.turn-badge.mine) .clock.running").waitFor();
   await white.evaluate(() =>
     Object.defineProperty(document, "hidden", { value: true, configurable: true }),
   );
   await move(black, "e7", "e5", true);
   await assertTurn(white, black);
   await white.evaluate(() => delete document.hidden);
+  await white.locator(".seat:has(.turn-badge.mine) .clock.running").waitFor();
   await button(white, "Previous").click();
   await white.locator('[aria-label="e7 Black pawn"]').waitFor();
   await black.locator('[aria-label="e5 Black pawn"]').waitFor();

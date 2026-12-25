@@ -17,7 +17,16 @@ import {
   Zap,
 } from "lucide-react";
 import type { Chess, Color, PieceSymbol } from "chess.js";
-import { type Match, type Step, type Player, turn, remaining, replay, opposite } from "../lib/chess";
+import {
+  type Match,
+  type Step,
+  type Player,
+  turn,
+  remaining,
+  replay,
+  opposite,
+  runningClock,
+} from "../lib/chess";
 import { legalPremove } from "../lib/premove";
 import { Piece } from "./Piece";
 import { Avatar, usePlayerStatus } from "./Art";
@@ -72,24 +81,25 @@ function Seat({
   offset: number;
 }) {
   const active = game.status === "active" && color === turn(game);
+  const running = runningClock(game) === color;
   const [now, tick] = useState(Date.now);
   useEffect(() => {
-    if (active && game.mode !== "Untimed") {
+    if (running) {
       tick(Date.now());
       const timer = setInterval(() => tick(Date.now()), 100);
       return () => clearInterval(timer);
     }
-  }, [active, game.mode]);
+  }, [running]);
   const left = remaining(game, color, now + offset);
   const name = game[color];
-  const boardStarted =
-    "started" in game && game.status === "active" && name !== me ? game.started : undefined;
+  const boardCreated =
+    "created" in game && game.status === "active" && name !== me ? game.created : undefined;
   const robot = isBot(name);
-  const status = usePlayerStatus(robot ? undefined : name, boardStarted);
+  const status = usePlayerStatus(robot ? undefined : name, boardCreated);
   return (
     <div className="seat">
       <span className="identity">
-        {robot ? <BotAvatar name={name} /> : <Avatar name={name} boardStarted={boardStarted} />}
+        {robot ? <BotAvatar name={name} /> : <Avatar name={name} boardCreated={boardCreated} />}
         <span>
           {name}{" "}
           {active ? (
@@ -101,7 +111,7 @@ function Seat({
           )}
           <span className="seat-details">
             {robot && <small>{difficulty[name]}</small>}
-            {boardStarted !== undefined && status && (
+            {boardCreated !== undefined && status && (
               <small className="board-status" data-status={status} aria-live="polite">
                 {status}
               </small>
@@ -111,7 +121,7 @@ function Seat({
         </span>
       </span>
       {game.mode !== "Untimed" && (
-        <span className={"clock" + (active ? " running" : "") + (left < 20000 ? " low" : "")}>
+        <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
           <Clock3 size={20} />
           {clock(left)}
         </span>
@@ -138,6 +148,7 @@ export function Game({
   controls: {
     move: (step: Step) => void | Promise<unknown>;
     resign: () => void;
+    cancel?: () => void;
     rematch: () => void;
     draw?: (action: "draw" | "decline") => void;
     undo?: () => void;
@@ -147,7 +158,7 @@ export function Game({
   close: () => void;
   review: boolean;
   covered: boolean;
-  reportBoard: (started: number | null) => void;
+  reportBoard: (created: number | null) => void;
 }) {
   const [flipped, flip] = useState(game.b === me);
   const [confirm, ask] = useState<"resign" | "draw">();
@@ -157,14 +168,15 @@ export function Game({
   const cancelPremove = useCallback(() => queue(undefined), []);
   const finished = game.status === "finished";
   const bot = "bot" in game ? game.bot : undefined;
-  const started = "started" in game ? game.started : undefined;
+  // The board is visible before White moves. Its creation time stays stable across that move.
+  const created = "created" in game ? game.created : undefined;
   const rival = game.w === me ? game.b : game.w;
   const boardArea = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (finished || covered || !boardArea.current || started === undefined) return;
+    if (finished || covered || !boardArea.current || created === undefined) return;
     // Observe the stable board area. The squares remount after each move.
     const observer = new IntersectionObserver(
-      ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? started : null),
+      ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? created : null),
       { threshold: 0.2 },
     );
     observer.observe(boardArea.current);
@@ -172,7 +184,7 @@ export function Game({
       observer.disconnect();
       reportBoard(null);
     };
-  }, [finished, covered, started, reportBoard]);
+  }, [finished, covered, created, reportBoard]);
   const steps = game.moves;
   // An unset cursor follows new moves. An explicit cursor stays on the
   // selected position, even if another move arrives while looking back.
@@ -355,7 +367,13 @@ export function Game({
             )}
           </p>
           <div className="notation" ref={moveList}>
-            {!steps.length && <span className="empty">No moves yet</span>}
+            {!steps.length && (
+              <span className="empty">
+                {!finished && game.mode !== "Untimed"
+                  ? "Clocks start on White’s first move"
+                  : "No moves yet"}
+              </span>
+            )}
             {steps.map(
               (_, i) =>
                 i % 2 === 0 && (
@@ -404,6 +422,10 @@ export function Game({
                 {review ? "Back to history" : "New game"}
               </button>
             </>
+          ) : !steps.length && controls.cancel ? (
+            <button className="plain" disabled={busy} onClick={controls.cancel}>
+              Cancel game
+            </button>
           ) : (
             <>
               {offer && (
