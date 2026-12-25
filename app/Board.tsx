@@ -37,6 +37,8 @@ type Drop = Step & { transform: string };
 type Props = {
   board: Chess;
   last?: Step;
+  // When stepping back, animate the undone move and highlight the prior one.
+  slide?: Step | null;
   flipped: boolean;
   enabled: boolean;
   player?: Color;
@@ -109,6 +111,7 @@ export function Board(props: Props) {
 function Position({
   board,
   last,
+  slide = last,
   flipped,
   enabled,
   player,
@@ -134,11 +137,11 @@ function Position({
   useLayoutEffect(() => {
     const landing = drop.current;
     drop.current = null;
-    if (landing && landing.from === last?.from && landing.to === last.to && arrival.current) {
+    if (landing && landing.from === slide?.from && landing.to === slide.to && arrival.current) {
       arrival.current.style.setProperty("--origin", landing.transform);
       arrival.current.style.setProperty("--slide-time", "80ms");
     }
-  }, [drop, last?.from, last?.to]);
+  }, [drop, slide?.from, slide?.to]);
 
   useLayoutEffect(() => {
     if (source && board.get(source)?.color !== color) {
@@ -293,10 +296,10 @@ function Position({
     >
       {(flipped ? [...SQUARES].reverse() : SQUARES).map((sq, i) => {
         const p = board.get(sq);
-        const arrived = p && last?.to === sq;
+        const arrived = p && slide?.to === sq;
         const direction = flipped ? -1 : 1;
-        const dx = arrived ? (last.from.charCodeAt(0) - sq.charCodeAt(0)) * direction : 0;
-        const dy = arrived ? (Number(sq[1]) - Number(last.from[1])) * direction : 0;
+        const dx = arrived ? (slide.from.charCodeAt(0) - sq.charCodeAt(0)) * direction : 0;
+        const dy = arrived ? (Number(sq[1]) - Number(slide.from[1])) * direction : 0;
         const marked = source === sq || last?.from === sq || last?.to === sq;
         const premove = queued?.from === sq || queued?.to === sq;
         const target = legal.some((m) => m.to === sq);

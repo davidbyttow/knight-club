@@ -27,6 +27,12 @@ During a game, **At board** (green) means your opponent has this board on screen
 4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
 5. **Leaderboard** shows all three players and each pairing. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
 
+## Review moves
+
+Tap **‹** or **›** to go back or forward one move, or tap a move in the list to jump to it. On a keyboard, use **←** and **→**. **Home** shows the starting position. **Back to live** or **End** returns to the latest move.
+
+During a game, a gold border marks the read-only board. If your opponent replies, the position you're viewing stays put while the move list and turn indicator update. Clocks keep running and queued premoves still play on the live board.
+
 ## Premoves
 
 While a friend or bot is thinking, tap or drag one of your pieces to queue your next move. Coral squares mark the move. Pick a different move to replace it, or cancel by tapping the **Premove ×** button or an empty square, right-clicking the board or pressing **Escape**.

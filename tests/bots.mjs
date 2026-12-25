@@ -74,6 +74,12 @@ async function play(mobile) {
   await myTurn();
   assert.equal(await p.locator(".seat .robot[data-presence]").count(), 0);
   const san = await p.locator(".notation").innerText();
+  await click("Previous");
+  assert.ok(await button("Undo").isDisabled());
+  assert.equal(await p.locator(".notation .current").textContent(), "d4");
+  await click("Back to live");
+  assert.ok(await button("Undo").isEnabled());
+  assert.equal(await p.locator(".notation").innerText(), san);
   await sign();
   await myTurn();
   assert.equal(await p.locator(".notation").innerText(), san);

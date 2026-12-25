@@ -190,9 +190,71 @@ async function test(mobile) {
   await page.locator(".notation button").nth(8).waitFor();
   assert.equal(board.history().at(-1), "bxa8=N");
   assert.equal(posted.length, count + 1);
+  start("browse", true, "e4", "e5", "Nf3");
+  await refresh();
+  await page.locator('[aria-label="f3 White knight"]').waitFor();
+  const previous = button("Previous"),
+    next = button("Next"),
+    live = button("Back to live");
+  assert.ok(await next.isDisabled());
+  await tap(previous);
+  await page.locator('[aria-label="g1 White knight"]').waitFor();
+  assert.equal(await page.locator(".square.arrived").getAttribute("data-square"), "g1");
+  assert.deepEqual(
+    await page
+      .locator(".square.marked")
+      .evaluateAll((squares) => squares.map((square) => square.dataset.square).sort()),
+    ["e5", "e7"],
+  );
+  assert.equal(await page.locator(".notation .current").textContent(), "e5");
+  assert.equal(await page.locator(".board.enabled").count(), 0);
+  const clock = await page.locator(".clock.running").textContent();
+  await page.waitForFunction((t) => document.querySelector(".clock.running")?.textContent !== t, clock);
+  play("Nc6");
+  await refresh();
+  await waitMine();
+  assert.equal(await page.locator(".notation .current").textContent(), "e5");
+  await move("b1", "c3");
+  assert.equal(await page.locator(".board .premove").count(), 0);
+  assert.equal(posted.length, count + 1);
+  if (process.env.PREMOVE_SHOTS)
+    await page.screenshot({ path: ".private/review-" + (mobile ? "phone" : "desktop") + ".png" });
+  await tap(next);
+  assert.equal(await page.locator(".notation .current").textContent(), "Nf3");
+  assert.equal(await page.locator(".square.arrived").getAttribute("data-square"), "f3");
+  await tap(button("Start"));
+  assert.ok(await previous.isDisabled());
+  await tap(page.locator(".notation button").first());
+  assert.equal(await page.locator(".notation .current").textContent(), "e4");
+  await tap(live);
+  await page.locator('[aria-label="c6 Black knight"]').waitFor();
+  await page.locator(".board.enabled").waitFor();
+  if (!mobile) {
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await page.locator(".notation .current").textContent(), "Nf3");
+    await page.keyboard.press("Home");
+    assert.ok(await previous.isDisabled());
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.locator(".notation .current").textContent(), "e4");
+    await page.keyboard.press("End");
+    assert.ok(await live.isDisabled());
+  }
+  await move("f1", "c4");
+  await waitRival();
+  await move("d2", "d3");
+  await cancel.waitFor();
+  await tap(previous);
+  play("Nf6");
+  await refresh();
+  await page.locator(".notation button").nth(6).waitFor();
+  assert.equal(board.history().at(-1), "d3");
+  assert.equal(await page.locator(".notation .current").textContent(), "Nc6");
+  assert.equal(posted.length, count + 3);
+  await tap(live);
+  await page.locator('[aria-label="d3 White pawn"]').waitFor();
   await page.close();
   console.log(
-    (mobile ? "Phone" : "Desktop") + " passed queue, cancel, replace, flip, recaptures and slow saves",
+    (mobile ? "Phone" : "Desktop") + " passed premoves, live move review, clock and returning to play",
   );
 }
 try {

@@ -123,6 +123,12 @@ try {
   await move(black, "e7", "e5", true);
   await assertTurn(white, black);
   await white.evaluate(() => delete document.hidden);
+  await button(white, "Previous").click();
+  await white.locator('[aria-label="e7 Black pawn"]').waitFor();
+  await black.locator('[aria-label="e5 Black pawn"]').waitFor();
+  await assertTurn(white, black);
+  await button(white, "Back to live").click();
+  await white.locator('[aria-label="e5 Black pawn"]').waitFor();
   await shot(d, "playing");
   await shot(c, "mobileplay");
   await black.locator('[data-square="b8"]').click();

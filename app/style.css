@@ -1045,12 +1045,56 @@ nav [aria-current]:after {
   background: #445735;
   color: var(--green);
 }
-.game-actions,
-.replay-controls {
+.game-actions {
   gap: 10px;
+  margin-top: 14px;
 }
 .replay-controls {
-  justify-content: space-around;
+  gap: 5px;
+  border-radius: 12px;
+  padding: 4px;
+  background: #242522;
+}
+.replay-controls .icon {
+  flex: 1;
+  height: 44px;
+  background: #393b36;
+  color: #f7f7f0;
+  border-radius: 9px;
+}
+.replay-controls .icon svg {
+  width: 24px;
+  height: 24px;
+}
+.go-live {
+  align-self: stretch;
+  width: 101px;
+  border-radius: 9px;
+  color: #1e2c10;
+  background: var(--green);
+  font-size: 14px;
+  font-weight: 900;
+}
+.go-live:disabled {
+  color: var(--green);
+  background: #313b2b;
+}
+.go-live:disabled::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.viewing-move {
+  color: var(--sun);
+  font-weight: 850;
+}
+.board-wrap[data-reviewing] .board {
+  outline: 2px solid var(--sun);
+}
+.board-wrap[data-reviewing] .square {
+  touch-action: pan-y;
 }
 .draw {
   text-align: center;

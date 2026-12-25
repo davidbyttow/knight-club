@@ -151,7 +151,7 @@ export function Game({
 }) {
   const [flipped, flip] = useState(game.b === me);
   const [confirm, ask] = useState<"resign" | "draw">();
-  const [index, seek] = useState<number>();
+  const [cursor, seek] = useState<{ index: number; slide: Step | null }>();
   const [pending, preview] = useState<Step>();
   const [queued, queue] = useState<{ step: Step; ply: number }>();
   const cancelPremove = useCallback(() => queue(undefined), []);
@@ -174,23 +174,78 @@ export function Game({
     };
   }, [finished, covered, started, reportBoard]);
   const steps = game.moves;
-  const pos = finished ? (index ?? steps.length) : steps.length;
-  const board = useMemo(() => {
-    const b = replay(steps, pos);
-    if (pending && busy && !finished) {
+  // An unset cursor follows new moves. An explicit cursor stays on the
+  // selected position, even if another move arrives while looking back.
+  const pos = Math.min(cursor?.index ?? steps.length, steps.length);
+  const lookingBack = pos < steps.length;
+  const saving = !!pending && busy && !finished;
+  const liveBoard = useMemo(() => {
+    const b = replay(steps);
+    if (pending && saving) {
       try {
         b.move(pending);
       } catch {}
     }
     return b;
-  }, [steps, pos, finished, pending, busy]);
+  }, [steps, pending, saving]);
+  const board = useMemo(
+    () => (lookingBack ? replay(steps, pos) : liveBoard),
+    [lookingBack, steps, pos, liveBoard],
+  );
+  const navigate = useCallback(
+    (target: number) => {
+      if (saving || target < 0 || target === pos) return;
+      if (target >= steps.length) return seek(undefined);
+      const undone = steps[target];
+      let slide: Step | null = null;
+      if (target === pos - 1) slide = { from: undone.to, to: undone.from };
+      if (target === pos + 1) slide = steps[pos];
+      seek({ index: target, slide });
+    },
+    [steps, pos, saving],
+  );
+  useEffect(() => {
+    if (covered || confirm) return;
+    function keydown(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable || e.target.closest("input,textarea,select"))) ||
+        document.querySelector("dialog[open], .promote, .square[data-held]")
+      )
+        return;
+      switch (e.key) {
+        case "ArrowLeft":
+          navigate(pos - 1);
+          break;
+        case "ArrowRight":
+          navigate(pos + 1);
+          break;
+        case "Home":
+          navigate(0);
+          break;
+        case "End":
+          navigate(steps.length);
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [covered, confirm, pos, steps.length, navigate]);
   const bottom = flipped ? "b" : "w";
   const playing = [game.w, game.b].includes(me);
   const player = game.w === me ? "w" : "b";
   const active = playing && game.status === "active";
-  const mine = board.turn() === player;
+  const mine = liveBoard.turn() === player;
   // A player can queue the next move while the preceding move is saving.
-  const ply = steps.length + Number(board.turn() !== turn(game));
+  const ply = steps.length + Number(liveBoard.turn() !== turn(game));
   const premove = active && !mine && queued?.ply === ply ? queued.step : undefined;
   async function play(step: Step, capture: boolean) {
     if (sound) {
@@ -203,7 +258,7 @@ export function Game({
     preview(undefined);
   }
   const runPremove = useEffectEvent((step: Step) => {
-    const move = legalPremove(board, step);
+    const move = legalPremove(liveBoard, step);
     if (move) void play(step, !!move.captured);
   });
   useEffect(() => {
@@ -222,26 +277,35 @@ export function Game({
     const list = moveList.current;
     if (!list) return;
     const row = list.querySelector(".current")?.parentElement;
-    if (row) list.scrollTop = row.offsetTop - list.offsetHeight / 2;
+    list.scrollTop = row ? row.offsetTop - list.offsetHeight / 2 : 0;
   }, [pos]);
   const offer = "offer" in game ? game.offer : null;
   const replayControls = [
-    [0, "Start", ChevronFirst],
-    [pos - 1, "Previous", ChevronLeft],
-    [pos + 1, "Next", ChevronRight],
-    [steps.length, "End", ChevronLast],
+    [0, "Start", ChevronFirst, "Home"],
+    [pos - 1, "Previous", ChevronLeft, "ArrowLeft"],
+    [pos + 1, "Next", ChevronRight, "ArrowRight"],
+    [steps.length, finished ? "End" : "Back to live", ChevronLast, "End"],
   ] as const;
+  const positionLabel =
+    pos === 0
+      ? "Starting position"
+      : "Reviewing " + Math.ceil(pos / 2) + (pos % 2 ? ". " : "... ") + steps[pos - 1].san;
   const result = game.winner ? game.winner + " wins" : "Draw";
   return (
     <main className="play live">
-      <section className="board-wrap" ref={boardArea}>
+      <section
+        className="board-wrap"
+        data-reviewing={(lookingBack && !finished) || undefined}
+        ref={boardArea}
+      >
         <Seat board={board} color={opposite(bottom)} game={game} me={me} offset={offset} />
         <Board
           board={board}
-          last={pending ?? steps[pos - 1]}
-          enabled={active && (!busy || !mine)}
-          player={active ? player : undefined}
-          queued={premove}
+          last={lookingBack ? steps[pos - 1] : (pending ?? steps[pos - 1])}
+          slide={lookingBack ? cursor?.slide : undefined}
+          enabled={active && !lookingBack && (!busy || !mine)}
+          player={active && !lookingBack ? player : undefined}
+          queued={lookingBack ? undefined : premove}
           cancelPremove={cancelPremove}
           flipped={flipped}
           onMove={(step, capture) => {
@@ -271,6 +335,7 @@ export function Game({
             <Tools flip={() => flip(!flipped)} />
           </div>
           <p aria-live="polite">
+            {lookingBack && !finished && <span className="viewing-move">{positionLabel} · </span>}
             {premove ? (
               <button
                 type="button"
@@ -286,7 +351,7 @@ export function Game({
               game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
             ) : (
               (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
-              (board.isCheck() ? " · Check" : "")
+              (liveBoard.isCheck() ? " · Check" : "")
             )}
           </p>
           <div className="notation" ref={moveList}>
@@ -300,8 +365,9 @@ export function Game({
                       <button
                         key={j}
                         className={pos === i + j + 1 ? "current" : ""}
-                        disabled={!finished}
-                        onClick={() => seek(i + j + 1)}
+                        aria-current={pos === i + j + 1 ? "step" : undefined}
+                        disabled={saving}
+                        onClick={() => navigate(i + j + 1)}
                       >
                         {step.san}
                       </button>
@@ -310,21 +376,23 @@ export function Game({
                 ),
             )}
           </div>
+          <div className="replay-controls" role="group" aria-label="Move history">
+            {replayControls.map(([target, label, Icon, key]) => (
+              <button
+                className={key === "End" && !finished ? "go-live" : "icon"}
+                key={key}
+                aria-label={label}
+                aria-keyshortcuts={key}
+                title={label + " (" + key + ")"}
+                disabled={saving || target < 0 || target > steps.length || target === pos}
+                onClick={() => navigate(target)}
+              >
+                {key === "End" && !finished ? lookingBack ? "Back to live" : "Live" : <Icon />}
+              </button>
+            ))}
+          </div>
           {finished ? (
             <>
-              <div className="replay-controls">
-                {replayControls.map(([target, label, Icon]) => (
-                  <button
-                    className="icon"
-                    key={label}
-                    aria-label={label}
-                    disabled={target < 0 || target > steps.length || target === pos}
-                    onClick={() => seek(target)}
-                  >
-                    <Icon />
-                  </button>
-                ))}
-              </div>
               {playing && !review && (
                 <button className="primary" disabled={busy} onClick={controls.rematch}>
                   <Swords />
@@ -353,7 +421,11 @@ export function Game({
               )}
               <div className="game-actions">
                 {game.mode === "Untimed" && (
-                  <button className="secondary" disabled={!controls.undo} onClick={controls.undo}>
+                  <button
+                    className="secondary"
+                    disabled={lookingBack || !controls.undo}
+                    onClick={controls.undo}
+                  >
                     <Undo2 /> Undo
                   </button>
                 )}
