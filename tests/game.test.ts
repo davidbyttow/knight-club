@@ -18,7 +18,7 @@ import {
   type Step,
 } from "../lib/chess";
 import { noticeFor, session, sessionToken } from "../lib/server";
-import { validSubscription } from "../lib/push";
+import { pendingNotice, validSubscription } from "../lib/push";
 
 function ready(mode: Mode = "3+2") {
   const g = challenge("David", "Carlos", mode, 100, true);
@@ -125,7 +125,7 @@ test("quick chat and time gifts are participant-only and can't revive an expired
     assert.equal(g.chat?.w?.text, text);
   }
   assert.equal(g.since, 2000);
-  assert.equal(noticeFor(g, "chat"), undefined);
+  assert.equal(noticeFor(g, "chat", "Jason"), undefined);
   assert.equal(noticeFor(g, "give-time"), undefined);
   play(g, g.w, { action: "request-takeback", id, ply: 1 }, 4100);
   play(g, g.w, { action: "give-time", id }, 182000);
@@ -133,6 +133,53 @@ test("quick chat and time gifts are participant-only and can't revive an expired
   assert.equal(g.clock.b, 0);
   assert.ok(!g.chat && !g.takeback && !g.gifts);
   assert.throws(() => play(g, g.b, { action: "give-time", id }, 182001));
+});
+
+test("quick chat alerts go to the opponent independently of turns, clocks and takebacks", () => {
+  const game = ready();
+  const id = game.id;
+  move(game, "e2", "e4", 2000);
+  assert.ok(quickChats.includes("Your move") && quickChats.includes("Takeback?"));
+  for (const sender of [game.w, game.b]) {
+    const target = sender === game.w ? game.b : game.w;
+    for (const text of quickChats) {
+      play(game, sender, { action: "chat", text, id }, 2100);
+      const notice = noticeFor(game, "chat", sender)!;
+      assert.equal(notice.target, target);
+      assert.equal(notice.title, sender);
+      assert.equal(notice.body, text);
+      assert.equal(notice.isTurn, false);
+      assert.ok(pendingNotice(notice, game, turnSerial(game)));
+    }
+  }
+  assert.equal(game.takeback, undefined);
+  assert.equal(game.since, 2000);
+  assert.equal(turnSerial(game), 1);
+  assert.equal(actionPlayer(game), game.b);
+});
+
+test("only the latest unseen chat survives, and a chat receipt never suppresses a move", () => {
+  const game = ready();
+  const id = game.id;
+  const send = () => {
+    play(game, game.w, { action: "chat", id, text: "Your move" }, 1200);
+    return noticeFor(game, "chat", game.w)!;
+  };
+  const first = send();
+  const next = send();
+  assert.ok(!pendingNotice(first, game, null));
+  move(game, "e2", "e4", 1600);
+  const turnAlert = noticeFor(game, "move")!;
+  assert.ok(pendingNotice(next, game, 1));
+  game.chat!.w!.seen = true;
+  assert.ok(!pendingNotice(next, game, null));
+  assert.ok(pendingNotice(turnAlert, game, null));
+  assert.ok(!pendingNotice(turnAlert, game, 1));
+  play(game, game.b, { action: "chat", id, text: "Takeback?" }, 1800);
+  const last = noticeFor(game, "chat", game.b)!;
+  play(game, game.b, { action: "resign", id }, 1900);
+  assert.ok(!pendingNotice(last, game, null));
+  assert.equal(noticeFor(game, "chat", game.b), undefined);
 });
 
 test("only the invited player may accept, and either side may cancel before start", () => {

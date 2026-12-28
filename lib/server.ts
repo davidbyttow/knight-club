@@ -8,6 +8,7 @@ import {
   type ClubData,
   players,
   opponent,
+  incomingChat,
   actionPlayer,
   turnSerial,
   turn,
@@ -83,14 +84,27 @@ export function realtime() {
 export type Notice = {
   target: Player;
   id: string;
-  isTurn: boolean;
   title: string;
   body: string;
-  ply: number;
   expires: number;
-};
+} & ({ isTurn: boolean; ply: number; chatAt?: never } | { isTurn: false; chatAt: number; ply?: never });
 
-export function noticeFor(game: Match, action: Command["action"]): Notice | undefined {
+export function noticeFor(game: Match, action: Command["action"], sender?: Player): Notice | undefined {
+  if (action === "chat") {
+    if (!sender || (sender !== game.w && sender !== game.b)) return;
+    const target = opponent(game, sender);
+    const message = incomingChat(game, target);
+    if (!message) return;
+    return {
+      target,
+      id: game.id,
+      isTurn: false,
+      title: sender,
+      body: message.text,
+      chatAt: message.at,
+      expires: message.at + 60000,
+    };
+  }
   const target = actionPlayer(game);
   if (!target) return;
   const other = opponent(game, target);
@@ -144,7 +158,9 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
   };
 }
 
-export async function club(me: Player, cmd?: Command) {
+type ChatReceipt = { action: "seen-chat"; id: string; at: number };
+
+export async function club(me: Player, cmd?: Command | ChatReceipt) {
   const db = database();
   let changed = false;
   const data = await db.begin(async (sql) => {
@@ -176,6 +192,16 @@ export async function club(me: Player, cmd?: Command) {
       match = challenge(me, cmd.opponent, cmd.mode, now, last ? last.white !== me : undefined);
       await sql`insert into knight_club.matches (id,game) values (${match.id},${sql.json(match)})`;
       changed = true;
+    } else if (cmd?.action === "seen-chat") {
+      // Share the move transaction lock so a concurrent move cannot overwrite
+      // a receipt. Only the recipient can silence this exact chat, on any device.
+      if (match && match.id === cmd.id) {
+        const message = incomingChat(match, me);
+        if (message && !message.seen && message.at === cmd.at) {
+          message.seen = true;
+          await sql`update knight_club.matches set game=${sql.json(match)} where id=${match.id}`;
+        }
+      }
     } else if (cmd?.action === "review") {
       const [row] =
         await sql`select game from knight_club.matches where status='finished' and id::text=${cmd.id}`;
@@ -214,6 +240,7 @@ export async function club(me: Player, cmd?: Command) {
       realtime: realtime(),
     } satisfies ClubData;
   });
-  const notice = cmd && data.match ? noticeFor(data.match, cmd.action) : undefined;
+  const notice =
+    cmd && cmd.action !== "seen-chat" && data.match ? noticeFor(data.match, cmd.action, me) : undefined;
   return { data, notice, changed };
 }

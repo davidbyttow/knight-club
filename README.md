@@ -34,7 +34,7 @@ When you win against a friend or bot, a trophy, confetti and a short fanfare cel
 - Tap **Takeback** after your move, before your opponent replies. Your opponent can accept, decline or play on. You can withdraw a pending request. Clocks keep running while you wait.
 - Accepting restores the position before that one move. The mover keeps the time they had left before the increment. The other player gets back the time spent considering the move. Undoing the opening move pauses both clocks until White plays again.
 - Tap **+10s** beside your opponent’s clock to give them ten extra seconds. Each tap adds ten seconds, even if you tap several times in a row. Gifts survive takebacks and never use your own time.
-- Tap the speech bubble next to the time control to send a **Quick chat**. Each player’s latest phrase appears by their name for six seconds. Messages stay out of game history and push notifications.
+- Tap the speech bubble next to the time control to send a **Quick chat**. **Your move** and **Takeback?** send messages only. Use **Takeback** to request a move reversal. Each player’s latest phrase appears by their name for six seconds. Messages stay out of game history.
 
 ## Review moves
 
@@ -60,7 +60,9 @@ The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a bro
 
 Each player opts in separately on each device. Choose **Turn on alerts** in the lobby or under the bell, then **Allow**. Tap **Send test notification** to verify delivery to that device. The app confirms when its service worker receives the test. If you see a confirmation but no banner, check the device’s notification settings and Focus mode.
 
-Alerts cover incoming challenges, acceptances and turns. If the challenger plays White, the acceptance alert also announces the first move. When a visible app shows your turn, it confirms that move to the server so your devices stay quiet. The server gives the app 1.8 seconds to confirm. If the app is closed, hidden or slow to sync, it sends the turn alert while the move is still pending. Challenges and test notifications go through immediately.
+Alerts cover incoming challenges, acceptances, turns and quick chats. If the challenger plays White, the acceptance alert also announces the first move. Challenges and test notifications go through immediately.
+
+When you’re away, chat notifications show the sender’s name and the exact message. Tap one to return to the match. A visible Knight Club window on any device confirms incoming turns and chats so all your devices stay quiet. On Leaderboard and History, incoming chats appear briefly at the bottom. The server waits 1.8 seconds for confirmation before sending a push. If a few chats arrive during that window, only the latest goes out. Chat alerts are separate from turn alerts and leave your badge alone.
 
 The bell and supported app icons show **1** when you need to respond or move. Your badge clears when the app syncs after you act or the game ends. An offline device may show an older badge until you reopen the app. The sound button controls board audio. To stop pushes on this device, choose **Turn off alerts** under the bell.
 
@@ -98,5 +100,5 @@ The multiplayer tests require an isolated local database. They check that the co
 - `npm run test:browser` plays a local match and checks clocks, takebacks, time gifts, quick chat, results and history.
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:premove` checks queuing, cancellation, conditional captures, promotions and turn changes with simulated replies on desktop and mobile.
-- `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.
+- `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery for challenges, turns and quick chats. It simulates app badge calls and foreground, hidden and closed app states. This test requires Google Chrome.
 - `npm run test:updates` checks the update prompt with simulated releases and matches on desktop and mobile. Start the local server with `KNIGHT_CLUB_BUILD_ID=local-v1 npm run dev` first.

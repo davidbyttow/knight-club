@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, BellRing, LogOut, X } from "lucide-react";
 import { Avatar } from "./Art";
-import { actionPlayer, turnSerial, type ClubData } from "../lib/chess";
+import { actionPlayer, incomingChat, turnSerial, type ClubData } from "../lib/chess";
 import { request, RequestError } from "./useClub";
 
 export function Modal({
@@ -72,6 +72,26 @@ async function updateBadge(action: boolean) {
   else await navigator.clearAppBadge?.().catch(() => {});
 }
 
+// A hidden tab still syncs the game. Only a visible session should silence
+// alerts for the player's other devices, even when both updates arrive together.
+function useVisibleReceipt(action: "seen-turn" | "seen-chat", id?: string, serial?: number) {
+  useEffect(() => {
+    if (!id || serial === undefined) return;
+    let sent = false;
+    function acknowledge() {
+      if (sent || document.visibilityState !== "visible") return;
+      sent = true;
+      const body = action === "seen-turn" ? { action, id, ply: serial } : { action, id, at: serial };
+      void request(body).catch(() => {
+        sent = false;
+      });
+    }
+    acknowledge();
+    document.addEventListener("visibilitychange", acknowledge);
+    return () => document.removeEventListener("visibilitychange", acknowledge);
+  }, [action, id, serial]);
+}
+
 export function useAlerts(data?: ClubData) {
   const me = data?.me,
     pushKey = data?.pushKey;
@@ -84,23 +104,27 @@ export function useAlerts(data?: ClubData) {
   const attention = !!data?.match && actionPlayer(data.match) === me;
   const actionId = attention ? data?.match?.id : undefined;
   const ply = data?.match?.status === "active" ? turnSerial(data.match) : undefined;
+  const chat = data?.match && incomingChat(data.match, data.me);
+  const chatAt = chat?.at;
+  const matchId = data?.match?.id;
+  useVisibleReceipt("seen-turn", actionId, ply);
+  useVisibleReceipt("seen-chat", matchId, chat?.seen ? undefined : chatAt);
 
   useEffect(() => {
-    if (!actionId || ply === undefined) return;
-    // A hidden tab still syncs the board and title. It must not silence a push.
-    // Seeing the turn on any signed-in screen also spares the player's other devices.
-    let sent = false;
-    function acknowledge() {
-      if (sent || document.visibilityState !== "visible") return;
-      sent = true;
-      void request({ action: "seen-turn", id: actionId, ply }).catch(() => {
-        sent = false;
-      });
+    if (status !== "on") return;
+    async function clearReadChats() {
+      if (document.hidden) return;
+      const reg = await navigator.serviceWorker.getRegistration();
+      for (const n of (await reg?.getNotifications?.()) ?? []) {
+        if (n.data?.chatAt === undefined) continue;
+        if (n.data.id !== matchId || (chatAt !== undefined && n.data.chatAt <= chatAt)) n.close();
+      }
     }
-    acknowledge();
-    document.addEventListener("visibilitychange", acknowledge);
-    return () => document.removeEventListener("visibilitychange", acknowledge);
-  }, [actionId, ply]);
+    const clear = () => void clearReadChats().catch(() => {});
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, [status, matchId, chatAt]);
 
   useEffect(() => {
     if (!me) return;
@@ -153,7 +177,7 @@ export function useAlerts(data?: ClubData) {
         .getRegistration()
         .then(async (reg) => {
           const notifications = await reg?.getNotifications?.();
-          for (const n of notifications ?? []) if (n.data?.id) n.close();
+          for (const n of notifications ?? []) if (n.data?.id && n.data.chatAt === undefined) n.close();
         })
         .catch(() => {});
     }
@@ -237,7 +261,7 @@ export function useAlerts(data?: ClubData) {
       wait(false);
     }
   }
-  return { status, busy, error, test, attention, dismiss, run, hidden };
+  return { status, busy, error, test, attention, chat, dismiss, run, hidden };
 }
 type Alerts = ReturnType<typeof useAlerts>;
 
@@ -249,7 +273,7 @@ export function AlertPrompt({ alerts, open }: { alerts: Alerts; open: () => void
       <BellRing size={21} />
       <div>
         <strong>{status === "install" ? "Get alerts on your Home Screen" : "Get game alerts"}</strong>
-        <p>For challenges and your turns.</p>
+        <p>For challenges, turns and quick chats.</p>
         <button
           className="link"
           onClick={() => {
@@ -341,7 +365,10 @@ export function Settings({
           {status === "on" && (
             <strong className="alerts-on">Alerts are on for {data.me} on this device.</strong>
           )}
-          <p>Get an alert for new challenges, accepted games and each turn.</p>
+          <p>
+            Get alerts for challenges, accepted games and turns. When you’re away, quick chats show the
+            sender and message.
+          </p>
           {status === "on" ? (
             <>
               <button className="primary" disabled={busy} onClick={() => run("test")}>

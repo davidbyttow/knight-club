@@ -7,6 +7,8 @@ export type Mode = keyof typeof modes;
 export type Step = { from: Square; to: Square; promotion?: string };
 export type Ply = Step & { san: string };
 export const quickChats = [
+  "Your move",
+  "Takeback?",
   "Mistap",
   "Fucked up",
   "Lmao",
@@ -17,6 +19,7 @@ export const quickChats = [
   "Good game!",
 ] as const;
 export type QuickChat = (typeof quickChats)[number];
+export const chatDisplayMs = 6000;
 export const giftSeconds = 10;
 export const giftDisplayMs = 2100;
 export type TakebackReply = "accept-takeback" | "decline-takeback" | "withdraw-takeback";
@@ -49,7 +52,7 @@ export type Match = {
   takeback?: { by: Player; id: string };
   takebackResult?: { accepted: boolean; at: number };
   rewinds?: number;
-  chat?: Partial<Record<Color, { text: QuickChat; at: number }>>;
+  chat?: Partial<Record<Color, { text: QuickChat; at: number; seen?: true }>>;
   gifts?: Partial<Record<Color, { seconds: number; at: number }>>;
 };
 export type Summary = Pick<
@@ -79,6 +82,10 @@ export type ClubData = {
 export const opposite = (c: Color) => (c === "w" ? "b" : "w");
 export const side = (g: Match, me: Player) => (g.w === me ? "w" : "b");
 export const opponent = (g: Match, me: Player) => g[opposite(side(g, me))];
+export function incomingChat(g: Match, me: Player) {
+  if (g.status !== "active" || (g.w !== me && g.b !== me)) return;
+  return g.chat?.[opposite(side(g, me))];
+}
 export const turn = (g: Pick<Match, "moves">): Color => (g.moves.length % 2 ? "b" : "w");
 // Count an undo as a new turn as well. A replayed move must never reuse an
 // old move's command or notification acknowledgement, even on the same square.

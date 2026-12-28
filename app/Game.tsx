@@ -26,6 +26,7 @@ import {
   type TakebackReply,
   giftSeconds,
   giftDisplayMs,
+  chatDisplayMs,
   quickChats,
   turn,
   remaining,
@@ -44,7 +45,7 @@ import { difficulty, isBot, type BotMatch } from "../lib/bots";
 import { BotAvatar } from "./Bots";
 
 // Use the server timestamp so a refresh doesn't replay old messages or gifts.
-function useRecent(at: number | undefined, offset: number, duration: number) {
+export function useRecent(at: number | undefined, offset: number, duration: number) {
   const [expired, expire] = useState<number>();
   const until = (at ?? 0) + duration - offset;
   useEffect(() => {
@@ -153,7 +154,7 @@ function Seat({
   const robot = isBot(name);
   const status = usePlayerStatus(robot ? undefined : name, boardCreated);
   const message = "chat" in game ? game.chat?.[color] : undefined;
-  const speaking = useRecent(message?.at, offset, 6000);
+  const speaking = useRecent(message?.at, offset, chatDisplayMs);
   const gift = "gifts" in game ? game.gifts?.[color] : undefined;
   const gifted = useRecent(gift?.at, offset, giftDisplayMs);
   const giveLabel = "Give " + name + " " + giftSeconds + " seconds";

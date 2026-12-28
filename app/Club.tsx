@@ -5,13 +5,13 @@ import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X 
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Avatar, Presence } from "./Art";
-import { gameOver, opponent, replay, turn, turnSerial, type Step } from "../lib/chess";
+import { chatDisplayMs, gameOver, opponent, replay, turn, turnSerial, type Step } from "../lib/chess";
 import { useClub } from "./useClub";
 import { useBotGame } from "./useBotGame";
 import { Access } from "./Access";
 import { AppUpdate } from "./AppUpdate";
 import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
-import { Game } from "./Game";
+import { Game, useRecent } from "./Game";
 import { AlertPrompt, Settings, useAlerts } from "./Notifications";
 
 function Practice({ sound }: { sound: boolean }) {
@@ -78,6 +78,7 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
   const [botMode, setBotMode] = useState(false);
   const [modal, show] = useState<"profile" | "alerts">();
   const alerts = useAlerts(data);
+  const showChat = useRecent(tab !== "Play" ? alerts.chat?.at : undefined, timeOffset, chatDisplayMs);
   const match = data?.match;
   const live = match?.status === "active";
   const computer = useBotGame(data?.me, !!match || !!result, sound);
@@ -319,6 +320,11 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
           version={version}
           blocked={!!match || !!game || !!modal || busy || alerts.busy || offline || !!error}
         />
+      )}
+      {showChat && data && match && !error && !offline && (
+        <div role="status" className="toast">
+          <strong>{opponent(match, data.me)}</strong> {alerts.chat?.text}
+        </div>
       )}
       {data && (error || offline) && (
         <div role="alert" className="toast">

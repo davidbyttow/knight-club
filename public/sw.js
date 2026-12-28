@@ -2,19 +2,20 @@ self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
-  const { id, title, body, test } = event.data.json();
+  const { id, title, body, test, chatAt } = event.data.json();
   event.waitUntil(
     (async () => {
       const jobs = [
         self.registration.showNotification(title, {
           body,
           icon: "/icon-192.png",
-          tag: test ? "club-test" : id,
+          tag: test ? "club-test" : chatAt !== undefined ? "chat-" + id : id,
           renotify: true,
-          data: { id, test },
+          data: { id, test, chatAt },
         }),
       ];
-      if (!test && self.navigator.setAppBadge) jobs.push(self.navigator.setAppBadge(1));
+      if (!test && chatAt === undefined && self.navigator.setAppBadge)
+        jobs.push(self.navigator.setAppBadge(1));
       await Promise.allSettled(jobs);
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {

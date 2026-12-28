@@ -108,6 +108,17 @@ async function play(p, from, to) {
   await p.locator('[data-square="' + to + '"].target').click();
   await badge(p, 0);
 }
+async function chat(p, text) {
+  await click(p, "Quick chat");
+  const sent = p.waitForResponse(
+    (r) => r.url() === root + "/api/club" && r.request().postDataJSON()?.action === "chat",
+  );
+  await click(p.locator("dialog"), text);
+  const response = await sent;
+  assert.equal(response.status(), 200);
+  const { me, match } = await response.json();
+  return match.chat[match.w === me ? "w" : "b"].at;
+}
 try {
   const d = await sign("DAVID");
   const j = await sign("JASON");
@@ -128,6 +139,36 @@ try {
   // A challenger who drew Black may have received "David is ready".
   // Count only notifications after the first move.
   await black.evaluate(() => {
+    window.gamePushes = 0;
+  });
+  // Both the board and other visible screens count as present. Receiving
+  // chat doesn't require the player to be on move.
+  const first = await chat(white, "Mistap");
+  await black.locator(".chat-bubble", { hasText: "Mistap" }).waitFor();
+  await black.waitForTimeout(2600);
+  assert.equal(await black.evaluate(() => window.gamePushes), 0);
+  await click(black, "Leaderboard");
+  await chat(white, "Lmao");
+  await black.locator(".toast", { hasText: "Lmao" }).waitFor();
+  await black.waitForTimeout(2600);
+  assert.equal(await black.evaluate(() => window.gamePushes), 0);
+  await click(black, "Resume");
+  console.log("Visible board and leaderboard received chats without pushes");
+  await black.evaluate(() => window.background(true));
+  const latest = await chat(white, "Takeback?");
+  for (const [page, at] of [
+    [white, latest],
+    [black, first],
+  ]) {
+    const r = await page.request.post(root + "/api/club", {
+      data: { action: "seen-chat", id: match.id, at },
+    });
+    assert.equal(r.status(), 200);
+  }
+  await receive(black, match.w + " Takeback?");
+  await badge(black, 0);
+  await black.evaluate(() => {
+    window.background(false);
     window.gamePushes = 0;
   });
   await play(white, "e2", "e4");
@@ -169,6 +210,26 @@ try {
     throw new Error("No displayed notification with app closed. Last push " + self.lastBody);
   });
   console.log("Closed app received Nf3");
+  await chat(white, "Your move");
+  await worker.evaluate(
+    async ({ id, w }) => {
+      for (let i = 0; i < 80; i++) {
+        const notes = await self.registration.getNotifications();
+        const chat = notes.find((n) => n.tag === "chat-" + id);
+        if (
+          chat?.title === w &&
+          chat.body === "Your move" &&
+          chat.data.id === id &&
+          notes.some((n) => n.tag === id && n.body.includes("played Nf3"))
+        )
+          return;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      throw new Error("Chat and move notifications did not appear independently");
+    },
+    { id: match.id, w: match.w },
+  );
+  console.log("Closed app received Your move alongside the turn alert");
   await black.goto(root);
   await play(black, "b8", "c6");
   await quietTurn(white);

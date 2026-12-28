@@ -119,7 +119,11 @@ export function play(
   }
   if (cmd.action === "chat") {
     if (!quickChats.includes(cmd.text)) throw new ClubError("Choose a quick chat message.");
-    (g.chat ??= {})[side(g, me)] = { text: cmd.text, at: now };
+    const chats = (g.chat ??= {});
+    const sender = side(g, me);
+    // Each tap needs its own receipt, even if two arrive in the same millisecond.
+    const at = Math.max(now, (chats[sender]?.at ?? -1) + 1);
+    chats[sender] = { text: cmd.text, at };
     return g;
   }
   if (!g.moves.length && cmd.action !== "move") {

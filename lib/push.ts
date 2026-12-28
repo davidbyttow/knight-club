@@ -2,7 +2,7 @@ import push, { type PushSubscription } from "web-push";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Notice, database, realtime } from "./server";
 import { ClubError } from "./rules";
-import { actionPlayer, turnSerial, type Match, type Player } from "./chess";
+import { actionPlayer, incomingChat, turn, turnSerial, type Match, type Player } from "./chess";
 
 export function validSubscription(sub: PushSubscription) {
   if (!sub || typeof sub.endpoint !== "string" || sub.endpoint.length > 1800) return false;
@@ -72,11 +72,14 @@ export async function notify(notice?: Notice) {
       .catch(() => console.error("Realtime unavailable"));
   await Promise.all([signal, notice && sendPush(notice)]);
 }
-type Payload = { id?: string; title: string; body: string; test?: boolean };
+type Payload = { id?: string; title: string; body: string; test?: boolean; chatAt?: number };
 
 async function deliver(sub: PushSubscription, message: Payload, ttl: number) {
   if (!validSubscription(sub)) throw new ClubError("Invalid subscription.");
   const sql = database();
+  // Push services coalesce queued messages by topic (at most 32 characters).
+  // Keep the game's turn alert independent from its latest chat.
+  const topic = message.id?.replaceAll("-", "") ?? "knight-club-test";
   try {
     await push.sendNotification(sub, JSON.stringify(message), {
       vapidDetails: {
@@ -85,7 +88,7 @@ async function deliver(sub: PushSubscription, message: Payload, ttl: number) {
         subject: process.env.VAPID_SUBJECT!,
       },
       TTL: ttl,
-      topic: message.id?.replaceAll("-", "") ?? "knight-club-test",
+      topic: message.chatAt === undefined ? topic : "chat-" + topic.slice(5),
       timeout: 6500,
       urgency: "high",
     });
@@ -115,27 +118,38 @@ export async function testDevice(me: Player, sub: PushSubscription) {
   );
 }
 
+export function pendingNotice(n: Notice, game: Match, seenPly: number | null) {
+  if (game.id !== n.id || game.status === "finished") return false;
+  if (n.chatAt !== undefined) {
+    const chat = incomingChat(game, n.target);
+    return chat?.at === n.chatAt && !chat.seen;
+  }
+  return seenPly !== n.ply && turnSerial(game) === n.ply && actionPlayer(game) === n.target;
+}
+
 async function sendPush(n: Notice) {
   if (!pushConfigured()) return;
-  // Realtime starts immediately. Give a visible client time to render the turn
+  // Realtime starts immediately. Give a visible client time to render the update
   // and acknowledge it before issuing a user-visible Web Push. This runs in
   // after(), outside the move transaction and the response to the player.
-  if (n.isTurn) await delay(1800);
+  if (n.isTurn || n.chatAt !== undefined) await delay(1800);
   const sql = database();
-  // Discard an obsolete turn if the other player has already replied or the game ended.
-  const rows = await sql<{ subscription: PushSubscription; game: Match }[]>`
-    select d.subscription, m.game from knight_club.devices d
+  const rows = await sql<{ subscription: PushSubscription; game: Match; seen_ply: number | null }[]>`
+    select d.subscription, m.game, m.seen_ply from knight_club.devices d
     join knight_club.matches m on m.id=${n.id}
     where d.player=${n.target} and m.status <> 'finished'
-      and m.seen_ply is distinct from ${n.ply}
     order by d.updated desc limit 12`;
   const game = rows[0]?.game;
-  if (!game || turnSerial(game) !== n.ply || actionPlayer(game) !== n.target) return;
-  const ttl = Math.floor((n.expires - Date.now()) / 1000);
+  if (!game || !pendingNotice(n, game, rows[0].seen_ply)) return;
+  const deadline =
+    n.chatAt !== undefined && game.moves.length
+      ? Math.min(n.expires, game.since + game.clock[turn(game)])
+      : n.expires;
+  const ttl = Math.floor((deadline - Date.now()) / 1000);
   if (ttl < 0) return;
   await Promise.allSettled(
     rows.map(({ subscription }) =>
-      deliver(subscription, { id: n.id, title: n.title, body: n.body }, ttl),
+      deliver(subscription, { id: n.id, title: n.title, body: n.body, chatAt: n.chatAt }, ttl),
     ),
   );
 }
