@@ -7,6 +7,11 @@ import {
   type Reason,
   type Step,
   turn,
+  turnSerial,
+  side,
+  quickChats,
+  giftSeconds,
+  giftDisplayMs,
   opposite,
   remaining,
   runningClock,
@@ -63,6 +68,10 @@ function finish(g: Match, now: number, reason: Reason, winner: Player | null) {
   g.reason = reason;
   g.winner = winner;
   g.offer = null;
+  delete g.takeback;
+  delete g.takebackResult;
+  delete g.chat;
+  delete g.gifts;
 }
 
 export function expire(g: Match, now: number) {
@@ -78,7 +87,12 @@ export function expire(g: Match, now: number) {
   return true;
 }
 
-export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "challenge" }>, now: number) {
+export function play(
+  g: Match,
+  me: Player,
+  cmd: Exclude<Command, { action: "challenge" }>,
+  now: number,
+) {
   if (cmd.id !== g.id || (me !== g.w && me !== g.b)) throw new ClubError("Match unavailable.", 404);
   if (expire(g, now)) return g;
   if (g.status === "waiting" && cmd.action === "accept" && me !== g.creator) {
@@ -94,12 +108,54 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
     throw new ClubError("The game hasn't started.");
   }
   if (g.status !== "active") throw new ClubError("This game is over.");
+  if (cmd.action === "give-time") {
+    const recipient = opposite(side(g, me));
+    g.clock[recipient] += giftSeconds * 1000;
+    const gifts = (g.gifts ??= {});
+    const previous = gifts[recipient];
+    const recent = previous && now - previous.at < giftDisplayMs ? previous.seconds : 0;
+    gifts[recipient] = { seconds: recent + giftSeconds, at: now };
+    return g;
+  }
+  if (cmd.action === "chat") {
+    if (!quickChats.includes(cmd.text)) throw new ClubError("Choose a quick chat message.");
+    (g.chat ??= {})[side(g, me)] = { text: cmd.text, at: now };
+    return g;
+  }
   if (!g.moves.length && cmd.action !== "move") {
     if (cmd.action === "cancel") return null;
     throw new ClubError("White hasn't made the first move yet.");
   }
   const c = turn(g);
-  if (cmd.action === "resign") {
+  if (cmd.action === "request-takeback") {
+    if (cmd.ply !== turnSerial(g) || me === g[c] || g.takeback)
+      throw new ClubError("You can only request your last move before your opponent replies.", 409);
+    g.takeback = { by: me, id: randomUUID() };
+    delete g.takebackResult;
+  } else if (
+    cmd.action === "accept-takeback" ||
+    cmd.action === "decline-takeback" ||
+    cmd.action === "withdraw-takeback"
+  ) {
+    if (!g.takeback || g.takeback.id !== cmd.requestId)
+      throw new ClubError("That takeback is no longer pending.", 409);
+    if ((cmd.action === "withdraw-takeback") !== (me === g.takeback.by))
+      throw new ClubError("That action is unavailable.");
+    if (cmd.action === "accept-takeback") {
+      // The mover already spent their thinking time. Undo only their increment.
+      // Restart from the stored clocks so the other player recovers the time
+      // spent considering the request and both players keep all gifts.
+      g.moves.pop();
+      g.clock[turn(g)] -= modes[g.mode][1] * 1000;
+      g.rewinds = (g.rewinds ?? 0) + 1;
+      g.since = g.moves.length ? now : 0;
+      if (!g.moves.length) g.started = 0;
+      g.offer = null;
+    }
+    if (cmd.action !== "withdraw-takeback")
+      g.takebackResult = { accepted: cmd.action === "accept-takeback", at: now };
+    delete g.takeback;
+  } else if (cmd.action === "resign") {
     finish(g, now, "Resignation", me === g.w ? g.b : g.w);
   } else if (cmd.action === "draw") {
     if (g.offer && g.offer !== me) finish(g, now, "Agreement", null);
@@ -107,7 +163,7 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
   } else if (cmd.action === "decline" && g.offer) {
     g.offer = null;
   } else if (cmd.action === "move") {
-    if (g[c] !== me || cmd.ply !== g.moves.length)
+    if (g[c] !== me || cmd.ply !== turnSerial(g))
       throw new ClubError("The position changed. Try again.", 409);
     const board = replay(g.moves);
     const { from, to, promotion } = cmd.step || ({} as Step);
@@ -127,6 +183,8 @@ export function play(g: Match, me: Player, cmd: Exclude<Command, { action: "chal
     if (!g.moves.length) g.started = now;
     g.since = now;
     g.moves.push({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });
+    delete g.takeback;
+    delete g.takebackResult;
     if (g.offer !== me) g.offer = null;
     const reason = gameOver(board);
     if (reason) finish(g, now, reason, reason === "Checkmate" ? me : null);

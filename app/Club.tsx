@@ -5,7 +5,7 @@ import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X 
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Avatar, Presence } from "./Art";
-import { gameOver, opponent, replay, turn, type Step } from "../lib/chess";
+import { gameOver, opponent, replay, turn, turnSerial, type Step } from "../lib/chess";
 import { useClub } from "./useClub";
 import { useBotGame } from "./useBotGame";
 import { Access } from "./Access";
@@ -63,6 +63,7 @@ export default function Club({ remembered }: { remembered: boolean }) {
     error,
     setError,
     sync,
+    sendQuick,
     refresh,
     result,
     setResult,
@@ -251,14 +252,18 @@ export default function Club({ remembered }: { remembered: boolean }) {
         </main>
       ) : game ? (
         <Game
-          key={game.id}
+          key={game.id + ":" + (humanGame?.rewinds ?? 0)}
           me={data.me}
           busy={!!humanGame && busy}
           controls={
             humanGame
               ? {
                   move: (step) =>
-                    sync({ action: "move", id: humanGame.id, step, ply: humanGame.moves.length }),
+                    sync({ action: "move", id: humanGame.id, step, ply: turnSerial(humanGame) }),
+                  quick: (action) => sendQuick(humanGame.id, action),
+                  requestTakeback: () =>
+                    sync({ action: "request-takeback", id: humanGame.id, ply: turnSerial(humanGame) }),
+                  replyTakeback: (action, requestId) => sync({ action, id: humanGame.id, requestId }),
                   rematch: () =>
                     sync({
                       action: "challenge",

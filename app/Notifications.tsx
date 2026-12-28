@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, BellRing, LogOut, X } from "lucide-react";
 import { Avatar } from "./Art";
-import { actionPlayer, type ClubData } from "../lib/chess";
+import { actionPlayer, turnSerial, type ClubData } from "../lib/chess";
 import { request, RequestError } from "./useClub";
 
 export function Modal({
@@ -83,7 +83,7 @@ export function useAlerts(data?: ClubData) {
   const changing = useRef(false);
   const attention = !!data?.match && actionPlayer(data.match) === me;
   const actionId = attention ? data?.match?.id : undefined;
-  const ply = data?.match?.status === "active" ? data.match.moves.length : undefined;
+  const ply = data?.match?.status === "active" ? turnSerial(data.match) : undefined;
 
   useEffect(() => {
     if (!actionId || ply === undefined) return;

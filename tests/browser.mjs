@@ -135,11 +135,57 @@ try {
   assert.equal(opened.clock.w, 303000);
   await button(white, "Offer draw").waitFor();
   await black.locator(".seat:has(.turn-badge.mine) .clock.running").waitFor();
+  assert.equal(await button(black, "Request takeback").count(), 0);
+  await button(white, "Request takeback").click();
+  await button(black, "Decline takeback").waitFor();
+  await button(white, "Quick chat").click();
+  await button(white, "Mistap").click();
+  await black.locator(".chat-bubble", { hasText: "Mistap" }).waitFor();
+  await shot(c, "takeback");
+  await shot(d, "takeback-desktop");
+  await button(black, "Quick chat").click();
+  await shot(black, "quick-chat");
+  await button(black, "Lmao").click();
+  await white.locator(".chat-bubble", { hasText: "Lmao" }).waitFor();
+  await button(black, "Decline takeback").click();
+  await white.getByText("Takeback declined").waitFor();
+  await button(white, "Request takeback").click();
+  await button(black, "Accept takeback").waitFor();
+  await button(white, "Withdraw").click();
+  await button(black, "Accept takeback").waitFor({ state: "detached" });
+  await button(white, "Request takeback").click();
+  await button(black, "Accept takeback").waitFor();
+  // A burst of taps must count even when the first write hasn't returned.
+  await button(black, "Give " + state.match.w + " 10 seconds").evaluate((el) => {
+    el.click();
+    el.click();
+    el.click();
+  });
+  await white.locator(".clock", { hasText: "5:33" }).waitFor();
+  await white.locator(".gift-flash", { hasText: "+30s" }).waitFor();
+  await black.locator(".clock", { hasText: "5:33" }).waitFor();
+  await shot(c, "time-gift");
+  await button(black, "Accept takeback").click();
+  await assertTurn(white, black);
+  for (const p of [white, black]) {
+    await p.locator('[aria-label="e2 White pawn"]').waitFor();
+    assert.equal(await p.locator(".notation button, .clock.running").count(), 0);
+    assert.deepEqual((await p.locator(".clock").allTextContents()).sort(), ["5:00", "5:30"]);
+    await p.evaluate(() => {
+      window.played = [];
+    });
+  }
+  await move(white, "e2", "e4");
+  await assertTurn(black, white);
+  await button(white, "Request takeback").click();
+  await button(black, "Accept takeback").waitFor();
+  console.log("Live chat, three clock gifts, decline, withdrawal and approved takeback passed");
   await white.evaluate(() =>
     Object.defineProperty(document, "hidden", { value: true, configurable: true }),
   );
   await move(black, "e7", "e5", true);
   await assertTurn(white, black);
+  for (const p of [white, black]) assert.equal(await p.locator(".takeback").count(), 0);
   await white.evaluate(() => delete document.hidden);
   await white.locator(".seat:has(.turn-badge.mine) .clock.running").waitFor();
   await button(white, "Previous").click();
@@ -172,6 +218,7 @@ try {
   assert.equal(await black.locator(".victory").count(), 0);
   assert.equal(await black.evaluate(() => window.fanfares), 0);
   for (const p of [d, c]) {
+    assert.equal(await p.locator(".give-time, .chat-trigger, .request-takeback").count(), 0);
     assert.match(await p.locator(".seat:has(.winner-badge)").innerText(), new RegExp(state.match.w));
     assert.equal(await p.locator(".turn-badge").count(), 0);
     assert.equal(await p.title(), "Knight Club");

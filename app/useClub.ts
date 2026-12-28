@@ -5,6 +5,7 @@ import {
   type Match,
   type Player,
   type PlayerSession,
+  type QuickAction,
   players,
   remaining,
   runningClock,
@@ -138,6 +139,20 @@ export function useClub(remembered: boolean, sound: boolean) {
   );
   const me = data?.me,
     match = data?.match;
+  // Each tap is an independent write, even during a move or a burst of +10s taps.
+  // Read through sync so an older response can never overwrite a newer board.
+  const sendQuick = useCallback(
+    async (id: string, action: QuickAction) => {
+      try {
+        await request({ ...action, id });
+      } catch (e) {
+        if (current.current?.match?.id === id) setError(errorText(e));
+      } finally {
+        if (current.current?.match?.id === id) void sync();
+      }
+    },
+    [sync],
+  );
   const refresh = useCallback(() => {
     // A background tab still needs the new turn for its title.
     if (!document.hidden || current.current?.match?.status === "active") void sync();
@@ -181,6 +196,7 @@ export function useClub(remembered: boolean, sound: boolean) {
     result,
     setResult,
     sync,
+    sendQuick,
     refresh,
     loading,
     busy,

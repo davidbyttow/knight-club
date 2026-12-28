@@ -29,6 +29,13 @@ During a game, **At board** (green) means your opponent has this board on screen
 
 When you win against a friend or bot, a trophy, confetti and a short fanfare celebrate the result. The speaker button mutes the fanfare along with move sounds. With reduced motion enabled on your device, the trophy appears without animation or confetti. Replaying a game keeps the winner badge and skips the celebration.
 
+## Playing with friends
+
+- Tap **Takeback** after your move, before your opponent replies. Your opponent can accept, decline or play on. You can withdraw a pending request. Clocks keep running while you wait.
+- Accepting restores the position before that one move. The mover keeps the time they had left before the increment. The other player gets back the time spent considering the move. Undoing the opening move pauses both clocks until White plays again.
+- Tap **+10s** beside your opponent’s clock to give them ten extra seconds. Each tap adds ten seconds, even if you tap several times in a row. Gifts survive takebacks and never use your own time.
+- Tap the speech bubble next to the time control to send a **Quick chat**. Each player’s latest phrase appears by their name for six seconds. Messages stay out of game history and push notifications.
+
 ## Review moves
 
 Tap **‹** or **›** to go back or forward one move, or tap a move in the list to jump to it. On a keyboard, use **←** and **→**. **Home** shows the starting position. **Back to live** or **End** returns to the latest move.
@@ -82,7 +89,7 @@ With the development server running, install Chromium with `npx playwright insta
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys.
 
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
-- `npm run test:browser` plays a local match and checks clocks, results and history.
+- `npm run test:browser` plays a local match and checks clocks, takebacks, time gifts, quick chat, results and history.
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:premove` checks queuing, cancellation, conditional captures, promotions and turn changes with simulated replies on desktop and mobile.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.

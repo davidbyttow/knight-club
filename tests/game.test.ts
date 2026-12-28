@@ -10,6 +10,9 @@ import {
   replay,
   runningClock,
   turn,
+  turnSerial,
+  quickChats,
+  type QuickChat,
   type Match,
   type Mode,
   type Step,
@@ -27,10 +30,110 @@ function move(g: Match, from: Square, to: Square, time: number) {
   return play(
     g,
     g[turn(g)],
-    { action: "move", id: g.id, ply: g.moves.length, step: { from, to } },
+    { action: "move", id: g.id, ply: turnSerial(g), step: { from, to } },
     time,
   );
 }
+
+test("takeback needs the other player and expires on the next move", () => {
+  const g = ready();
+  const id = g.id;
+  const ask = () => play(g, g.w, { action: "request-takeback", id, ply: turnSerial(g) }, 3000);
+  assert.throws(ask);
+  move(g, "e2", "e4", 2000);
+  assert.throws(() => play(g, g.b, { action: "request-takeback", id, ply: 1 }, 2100));
+  assert.throws(() => play(g, "Jason", { action: "request-takeback", id, ply: 1 }, 2100));
+  ask();
+  assert.throws(ask);
+  const requestId = g.takeback!.id;
+  assert.throws(() => play(g, g.w, { action: "accept-takeback", id, requestId }, 3100));
+  assert.throws(() => play(g, g.b, { action: "withdraw-takeback", id, requestId }, 3100));
+  play(g, g.w, { action: "withdraw-takeback", id, requestId }, 3100);
+  assert.ok(!g.takeback);
+  ask();
+  assert.throws(() => play(g, g.b, { action: "accept-takeback", id, requestId }, 3300));
+  play(g, g.b, { action: "decline-takeback", id, requestId: g.takeback!.id }, 3400);
+  assert.equal(g.takebackResult?.accepted, false);
+  assert.equal(g.since, 2000);
+  ask();
+  const stale = g.takeback!.id;
+  move(g, "e7", "e5", 4200);
+  assert.ok(!g.takeback);
+  assert.equal(g.clock.b, 179800);
+  assert.throws(() => play(g, g.b, { action: "accept-takeback", id, requestId: stale }, 5000));
+});
+
+test("taking back the opening stops clocks and invalidates stale moves and notifications", () => {
+  const g = ready();
+  const id = g.id;
+  move(g, "d2", "d4", 2000);
+  play(g, g.w, { action: "request-takeback", id, ply: 1 }, 2500);
+  play(g, g.b, { action: "accept-takeback", id, requestId: g.takeback!.id }, 4200);
+  assert.equal(g.started, 0);
+  assert.equal(runningClock(g), undefined);
+  assert.equal(actionPlayer(g), g.w);
+  assert.deepEqual(g.clock, { w: 180000, b: 180000 });
+  assert.equal(noticeFor(g, "accept-takeback")?.ply, 2);
+  assert.equal(noticeFor(g, "accept-takeback")?.target, g.w);
+  assert.throws(() =>
+    play(g, g.w, { action: "move", id, ply: 0, step: { from: "d2", to: "d4" } }, 4500),
+  );
+  move(g, "e2", "e4", 600000);
+  assert.equal(g.started, 600000);
+  assert.equal(noticeFor(g, "move")?.ply, 3);
+  assert.throws(() => play(g, g.w, { action: "request-takeback", id, ply: 1 }, 600001));
+});
+
+test("a takeback reverses a capture and its increment, preserving gifts and time spent by the mover", () => {
+  const g = ready("5+3");
+  const id = g.id;
+  move(g, "e2", "e4", 2000);
+  move(g, "d7", "d5", 6000);
+  move(g, "e4", "d5", 11000);
+  play(g, g.w, { action: "request-takeback", id, ply: 3 }, 12000);
+  play(g, g.b, { action: "give-time", id }, 13000);
+  for (let i = 0; i < 3; i++) play(g, g.w, { action: "give-time", id }, 13500 + i);
+  assert.equal(remaining(g, "b", 14000), 326000);
+  assert.equal(g.gifts?.b?.seconds, 30);
+  play(g, g.b, { action: "accept-takeback", id, requestId: g.takeback!.id }, 15000);
+  assert.equal(g.started, 2000);
+  assert.equal(turn(g), "w");
+  assert.deepEqual(g.clock, { w: 308000, b: 329000 });
+  assert.equal(remaining(g, "w", 16500), 306500);
+  assert.equal(replay(g.moves).get("d5")?.color, "b");
+  assert.equal(replay(g.moves).get("e4")?.color, "w");
+  move(g, "e4", "e5", 17000);
+  assert.deepEqual(
+    g.moves.map((m) => m.san),
+    ["e4", "d5", "e5"],
+  );
+  assert.equal(g.clock.w, 309000);
+});
+
+test("quick chat and time gifts are participant-only and can't revive an expired clock", () => {
+  const g = ready();
+  const id = g.id;
+  assert.throws(() => play(g, "Jason", { action: "give-time", id }, 1200));
+  assert.throws(() => play(g, "Jason", { action: "chat", text: "Mistap", id }, 1200));
+  assert.throws(() => play(g, g.b, { action: "chat", text: "custom" as QuickChat, id }, 1200));
+  play(g, g.b, { action: "give-time", id }, 1300);
+  assert.equal(runningClock(g), undefined);
+  assert.equal(g.clock.w, 190000);
+  move(g, "e2", "e4", 2000);
+  for (const text of quickChats) {
+    play(g, g.w, { action: "chat", text, id }, 2500);
+    assert.equal(g.chat?.w?.text, text);
+  }
+  assert.equal(g.since, 2000);
+  assert.equal(noticeFor(g, "chat"), undefined);
+  assert.equal(noticeFor(g, "give-time"), undefined);
+  play(g, g.w, { action: "request-takeback", id, ply: 1 }, 4100);
+  play(g, g.w, { action: "give-time", id }, 182000);
+  assert.equal(g.reason, "Time");
+  assert.equal(g.clock.b, 0);
+  assert.ok(!g.chat && !g.takeback && !g.gifts);
+  assert.throws(() => play(g, g.b, { action: "give-time", id }, 182001));
+});
 
 test("only the invited player may accept, and either side may cancel before start", () => {
   const g = challenge("David", "Jason", "3+2", 0);

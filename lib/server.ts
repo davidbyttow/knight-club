@@ -9,6 +9,7 @@ import {
   players,
   opponent,
   actionPlayer,
+  turnSerial,
   turn,
 } from "./chess";
 import { challenge, ClubError, expire, play } from "./rules";
@@ -93,7 +94,7 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
   const target = actionPlayer(game);
   if (!target) return;
   const other = opponent(game, target);
-  const base = { target, id: game.id, ply: game.moves.length };
+  const base = { target, id: game.id, ply: turnSerial(game) };
   if (action === "challenge" && game.status === "waiting") {
     return {
       ...base,
@@ -120,7 +121,11 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
   }
   if (
     game.status !== "active" ||
-    !(action === "move" || (action === "start" && target !== game.creator))
+    !(
+      action === "move" ||
+      action === "accept-takeback" ||
+      (action === "start" && target !== game.creator)
+    )
   )
     return;
   const last = game.moves.at(-1);
@@ -128,9 +133,12 @@ export function noticeFor(game: Match, action: Command["action"]): Notice | unde
     ...base,
     isTurn: true,
     title: "Your move",
-    body: last
-      ? other + " played " + last.san + ". Tap to return to the board."
-      : other + " is ready. You play White.",
+    body:
+      action === "accept-takeback"
+        ? other + " accepted your takeback. It's your move again."
+        : last
+          ? other + " played " + last.san + ". Tap to return to the board."
+          : other + " is ready. You play White.",
     // White's opening turn has no clock deadline. Use the invitation TTL.
     expires: last ? game.since + game.clock[turn(game)] : Date.now() + 1800000,
   };

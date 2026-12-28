@@ -6,6 +6,21 @@ export const modes = { "3+2": [3, 2], "5+3": [5, 3] } as const;
 export type Mode = keyof typeof modes;
 export type Step = { from: Square; to: Square; promotion?: string };
 export type Ply = Step & { san: string };
+export const quickChats = [
+  "Mistap",
+  "Fucked up",
+  "Lmao",
+  "Nice move!",
+  "One sec",
+  "Thanks!",
+  "Good luck!",
+  "Good game!",
+] as const;
+export type QuickChat = (typeof quickChats)[number];
+export const giftSeconds = 10;
+export const giftDisplayMs = 2100;
+export type TakebackReply = "accept-takeback" | "decline-takeback" | "withdraw-takeback";
+export type QuickAction = { action: "give-time" } | { action: "chat"; text: QuickChat };
 export type Reason =
   | "Checkmate"
   | "Resignation"
@@ -31,6 +46,11 @@ export type Match = {
   winner: Player | null;
   reason: Reason | null;
   offer: Player | null;
+  takeback?: { by: Player; id: string };
+  takebackResult?: { accepted: boolean; at: number };
+  rewinds?: number;
+  chat?: Partial<Record<Color, { text: QuickChat; at: number }>>;
+  gifts?: Partial<Record<Color, { seconds: number; at: number }>>;
 };
 export type Summary = Pick<
   Match,
@@ -39,6 +59,9 @@ export type Summary = Pick<
 export type Command =
   | { action: "challenge"; opponent: Player; mode: Mode }
   | { action: "accept" | "cancel" | "start" | "resign" | "draw" | "decline" | "review"; id: string }
+  | ({ id: string } & QuickAction)
+  | { action: "request-takeback"; id: string; ply: number }
+  | { action: TakebackReply; id: string; requestId: string }
   | { action: "move"; id: string; ply: number; step: Step };
 // A visible tab reports the creation time of the live board on screen, or null
 // elsewhere in the app. Older tabs only report the player.
@@ -57,6 +80,10 @@ export const opposite = (c: Color) => (c === "w" ? "b" : "w");
 export const side = (g: Match, me: Player) => (g.w === me ? "w" : "b");
 export const opponent = (g: Match, me: Player) => g[opposite(side(g, me))];
 export const turn = (g: Pick<Match, "moves">): Color => (g.moves.length % 2 ? "b" : "w");
+// Count an undo as a new turn as well. A replayed move must never reuse an
+// old move's command or notification acknowledgement, even on the same square.
+export const turnSerial = (g: Pick<Match, "moves" | "rewinds">) =>
+  g.moves.length + 2 * (g.rewinds ?? 0);
 // Each player has at most one open game. Its current action determines the badge.
 export function actionPlayer(game: Match): Player | null {
   if (game.status === "waiting") return opponent(game, game.creator);

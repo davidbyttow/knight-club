@@ -10,6 +10,7 @@ import {
   Flag,
   Handshake,
   History,
+  MessageCircle,
   Swords,
   Trophy,
   Undo2,
@@ -21,6 +22,11 @@ import {
   type Match,
   type Step,
   type Player,
+  type QuickAction,
+  type TakebackReply,
+  giftSeconds,
+  giftDisplayMs,
+  quickChats,
   turn,
   remaining,
   replay,
@@ -36,6 +42,53 @@ import { Victory } from "./Victory";
 import { Modal } from "./Notifications";
 import { difficulty, isBot, type BotMatch } from "../lib/bots";
 import { BotAvatar } from "./Bots";
+
+// Use the server timestamp so a refresh doesn't replay old messages or gifts.
+function useRecent(at: number | undefined, offset: number, duration: number) {
+  const [expired, expire] = useState<number>();
+  const until = (at ?? 0) + duration - offset;
+  useEffect(() => {
+    if (at === undefined || expired === at) return;
+    const timer = setTimeout(() => expire(at), Math.max(0, until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [at, expired, until]);
+  return at !== undefined && expired !== at && Date.now() < until;
+}
+
+function QuickChats({ send }: { send: (action: QuickAction) => void }) {
+  const [open, show] = useState(false);
+  return (
+    <>
+      <button
+        className="icon chat-trigger"
+        aria-label="Quick chat"
+        title="Quick chat"
+        onClick={() => show(true)}
+      >
+        <MessageCircle size={21} />
+      </button>
+      {open && (
+        <Modal title="Quick chat" close={() => show(false)}>
+          <h2>Quick chat</h2>
+          <div className="chat-options">
+            {quickChats.map((text) => (
+              <button
+                key={text}
+                className="secondary"
+                onClick={() => {
+                  show(false);
+                  send({ action: "chat", text });
+                }}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
 
 function clock(ms: number) {
   const s = Math.ceil(ms / 1000);
@@ -74,12 +127,14 @@ function Seat({
   color,
   me,
   offset,
+  quick,
 }: {
   game: Match | BotMatch;
   board: Chess;
   color: Color;
   me: Player;
   offset: number;
+  quick?: (action: QuickAction) => void;
 }) {
   const active = game.status === "active" && color === turn(game);
   const running = runningClock(game) === color;
@@ -97,6 +152,11 @@ function Seat({
     "created" in game && game.status === "active" && name !== me ? game.created : undefined;
   const robot = isBot(name);
   const status = usePlayerStatus(robot ? undefined : name, boardCreated);
+  const message = "chat" in game ? game.chat?.[color] : undefined;
+  const speaking = useRecent(message?.at, offset, 6000);
+  const gift = "gifts" in game ? game.gifts?.[color] : undefined;
+  const gifted = useRecent(gift?.at, offset, giftDisplayMs);
+  const giveLabel = "Give " + name + " " + giftSeconds + " seconds";
   return (
     <div className="seat">
       <span className="identity">
@@ -115,6 +175,11 @@ function Seat({
             me === name && <small>You</small>
           )}
           <span className="seat-details">
+            {speaking && (
+              <span className="chat-bubble" role="status" aria-label={name + " says"}>
+                {message?.text}
+              </span>
+            )}
             {robot && <small>{difficulty[name]}</small>}
             {boardCreated !== undefined && status && (
               <small className="board-status" data-status={status} aria-live="polite">
@@ -126,10 +191,27 @@ function Seat({
         </span>
       </span>
       {game.mode !== "Untimed" && (
-        <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
-          <Clock3 size={20} />
-          {clock(left)}
-        </span>
+        <div className="clock-group" data-gifted={gifted || undefined}>
+          {quick && name !== me && (
+            <button
+              className="give-time"
+              aria-label={giveLabel}
+              title={giveLabel}
+              onClick={() => quick({ action: "give-time" })}
+            >
+              +{giftSeconds}s
+            </button>
+          )}
+          {gifted && name === me && (
+            <span className="gift-flash" role="status">
+              +{gift?.seconds}s
+            </span>
+          )}
+          <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
+            <Clock3 size={20} />
+            {clock(left)}
+          </span>
+        </div>
       )}
     </div>
   );
@@ -157,6 +239,9 @@ export function Game({
     rematch: () => void;
     draw?: (action: "draw" | "decline") => void;
     undo?: () => void;
+    quick?: (action: QuickAction) => void;
+    requestTakeback?: () => void;
+    replyTakeback?: (action: TakebackReply, requestId: string) => void;
   };
   sound: boolean;
   offset: number;
@@ -300,6 +385,17 @@ export function Game({
     list.scrollTop = row ? row.offsetTop - list.offsetHeight / 2 : 0;
   }, [pos]);
   const offer = "offer" in game ? game.offer : null;
+  const quick = active ? controls.quick : undefined;
+  const takeback = "takeback" in game ? game.takeback : undefined;
+  const reply = "takebackResult" in game ? game.takebackResult : undefined;
+  const showReply = useRecent(reply?.at, offset, 3200);
+  const canRequest =
+    active &&
+    controls.requestTakeback &&
+    steps.length > 0 &&
+    !takeback &&
+    !lookingBack &&
+    game[turn(game)] !== me;
   const replayControls = [
     [0, "Start", ChevronFirst, "Home"],
     [pos - 1, "Previous", ChevronLeft, "ArrowLeft"],
@@ -318,7 +414,14 @@ export function Game({
         data-reviewing={(lookingBack && !finished) || undefined}
         ref={boardArea}
       >
-        <Seat board={board} color={opposite(bottom)} game={game} me={me} offset={offset} />
+        <Seat
+          board={board}
+          color={opposite(bottom)}
+          game={game}
+          me={me}
+          offset={offset}
+          quick={quick}
+        />
         <Board
           board={board}
           last={lookingBack ? steps[pos - 1] : (pending ?? steps[pos - 1])}
@@ -336,7 +439,7 @@ export function Game({
         {finished && game.winner === me && !review && !lookingBack && !covered && (
           <Victory id={game.id} reason={game.reason} sound={sound} />
         )}
-        <Seat board={board} color={bottom} game={game} me={me} offset={offset} />
+        <Seat board={board} color={bottom} game={game} me={me} offset={offset} quick={quick} />
       </section>
       <div className="rail">
         <section className="card inset game-panel">
@@ -355,28 +458,85 @@ export function Game({
                   ? "Bot practice"
                   : game.mode.replace("+", " + ") + " Blitz"}
             </h1>
+            {quick && <QuickChats send={quick} />}
             <Tools flip={() => flip(!flipped)} />
           </div>
-          <p aria-live="polite">
-            {lookingBack && !finished && <span className="viewing-move">{positionLabel} · </span>}
-            {premove ? (
+          <div className="turn-info">
+            <p aria-live="polite">
+              {lookingBack && !finished && <span className="viewing-move">{positionLabel} · </span>}
+              {premove ? (
+                <button
+                  type="button"
+                  className="cancel-premove"
+                  aria-label="Cancel premove"
+                  onClick={cancelPremove}
+                >
+                  Premove {premove.from} → {premove.to}
+                  {premove.promotion?.toUpperCase()}
+                  <X size={16} />
+                </button>
+              ) : finished ? (
+                game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
+              ) : (
+                (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
+                (liveBoard.isCheck() ? " · Check" : "")
+              )}
+            </p>
+            {canRequest && (
               <button
-                type="button"
-                className="cancel-premove"
-                aria-label="Cancel premove"
-                onClick={cancelPremove}
+                className="request-takeback"
+                aria-label="Request takeback"
+                title="Request takeback"
+                disabled={busy}
+                onClick={() => {
+                  cancelPremove();
+                  controls.requestTakeback?.();
+                }}
               >
-                Premove {premove.from} → {premove.to}
-                {premove.promotion?.toUpperCase()}
-                <X size={16} />
+                <Undo2 size={17} /> Takeback
               </button>
-            ) : finished ? (
-              game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
-            ) : (
-              (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
-              (liveBoard.isCheck() ? " · Check" : "")
             )}
-          </p>
+          </div>
+          {showReply && (
+            <div className="takeback-result" role="status">
+              {reply?.accepted ? "Takeback accepted" : "Takeback declined"}
+            </div>
+          )}
+          {active && takeback && (
+            <div className="takeback">
+              <strong role="status">
+                {takeback.by === me
+                  ? "Takeback requested for " + steps.at(-1)?.san
+                  : takeback.by + " wants to take back " + steps.at(-1)?.san}
+              </strong>
+              {takeback.by === me ? (
+                <button
+                  disabled={busy}
+                  onClick={() => controls.replyTakeback?.("withdraw-takeback", takeback.id)}
+                >
+                  Withdraw
+                </button>
+              ) : (
+                <div>
+                  <button
+                    className="accept"
+                    disabled={busy}
+                    aria-label="Accept takeback"
+                    onClick={() => controls.replyTakeback?.("accept-takeback", takeback.id)}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-label="Decline takeback"
+                    onClick={() => controls.replyTakeback?.("decline-takeback", takeback.id)}
+                  >
+                    Decline
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <div className="notation" ref={moveList}>
             {!steps.length && (
               <span className="empty">

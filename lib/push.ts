@@ -2,7 +2,7 @@ import push, { type PushSubscription } from "web-push";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Notice, database, realtime } from "./server";
 import { ClubError } from "./rules";
-import { actionPlayer, type Match, type Player } from "./chess";
+import { actionPlayer, turnSerial, type Match, type Player } from "./chess";
 
 export function validSubscription(sub: PushSubscription) {
   if (!sub || typeof sub.endpoint !== "string" || sub.endpoint.length > 1800) return false;
@@ -51,7 +51,8 @@ export async function acknowledgeTurn(me: Player, id: string, ply: number) {
   // cannot silence a future move or overwrite the game itself.
   await sql`update knight_club.matches set seen_ply=${ply}
     where id::text=${id} and status='active' and game->>${color}::text=${me}
-      and jsonb_array_length(game->'moves')=${ply} and seen_ply is distinct from ${ply}`;
+      and jsonb_array_length(game->'moves') + 2 * coalesce((game->>'rewinds')::int, 0) = ${ply}
+      and seen_ply is distinct from ${ply}`;
 }
 
 export async function notify(notice?: Notice) {
@@ -129,7 +130,7 @@ async function sendPush(n: Notice) {
       and m.seen_ply is distinct from ${n.ply}
     order by d.updated desc limit 12`;
   const game = rows[0]?.game;
-  if (!game || game.moves.length !== n.ply || actionPlayer(game) !== n.target) return;
+  if (!game || turnSerial(game) !== n.ply || actionPlayer(game) !== n.target) return;
   const ttl = Math.floor((n.expires - Date.now()) / 1000);
   if (ttl < 0) return;
   await Promise.allSettled(

@@ -975,6 +975,113 @@ nav [aria-current]:after {
 .seat:last-child {
   padding-top: 10px;
 }
+.clock-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.give-time,
+.request-takeback {
+  border-radius: 9px;
+  background: #35442a;
+  color: var(--green);
+  font-weight: 900;
+}
+.give-time {
+  height: 42px;
+  min-width: 52px;
+  font-size: 16px;
+}
+.give-time:active,
+.request-takeback:active {
+  transform: scale(0.95);
+  background: #4a6038;
+}
+.clock-group[data-gifted] .clock {
+  box-shadow: 0 0 0 2px var(--green);
+}
+.gift-flash {
+  padding: 4px 7px;
+  font-size: 15px;
+  font-weight: 950;
+  border-radius: 8px;
+  background: var(--green);
+  color: #1e2c10;
+}
+.seat-details .chat-bubble {
+  display: block;
+  color: #23251e;
+  background: #fffde9;
+  font-size: 14px;
+  font-weight: 850;
+  padding: 3px 9px;
+  border-radius: 3px 9px 9px 9px;
+  margin-top: 2px;
+}
+.seat-details .chat-bubble ~ * {
+  display: none;
+}
+.chat-trigger {
+  margin-left: auto;
+  color: var(--green);
+}
+.chat-trigger ~ .tools {
+  margin-left: 0;
+}
+.chat-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 20px;
+}
+.turn-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 3px 0 9px;
+  min-height: 38px;
+}
+.game-panel .turn-info p {
+  margin: 0;
+}
+.request-takeback {
+  height: 38px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.takeback,
+.takeback-result {
+  color: var(--sun);
+  background: #453b28;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  font-size: 15px;
+  border-radius: 11px;
+}
+.takeback-result {
+  color: var(--green);
+  background: #35442a;
+}
+.takeback > div {
+  display: flex;
+  gap: 8px;
+}
+.takeback button {
+  margin-top: 8px;
+  width: 100%;
+  height: 41px;
+  background: #ffffff18;
+  border-radius: 8px;
+  color: #fff;
+}
+.takeback button.accept {
+  background: var(--green);
+  color: #1e2c10;
+}
 .clock {
   background: #323430;
   color: #bcbfb4;
@@ -1507,6 +1614,18 @@ dialog p {
   }
 }
 @media (max-width: 390px) {
+  .clock-group:has(.give-time, .gift-flash) .clock {
+    min-width: 86px;
+    justify-content: center;
+    padding: 5px 7px;
+  }
+  .clock-group:has(.give-time, .gift-flash) .clock svg {
+    display: none;
+  }
+  .give-time {
+    min-width: 46px;
+    font-size: 15px;
+  }
   .brand {
     font-size: 22px;
   }
@@ -1761,6 +1880,17 @@ nav .turn-link {
   color: var(--green);
 }
 @media (max-width: 360px) {
+  .clock-group {
+    gap: 4px;
+  }
+  .clock-group:has(.give-time, .gift-flash) .clock {
+    min-width: 72px;
+    padding-inline: 5px;
+  }
+  .gift-flash {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
   .identity .turn-badge {
     font-size: 11px;
     padding: 4px 5px;
