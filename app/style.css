@@ -1233,6 +1233,24 @@ dialog::backdrop {
 dialog p {
   margin-top: 14px;
 }
+.update-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 22px;
+}
+.update-actions button {
+  width: auto;
+  margin: 0;
+  padding: 0 14px;
+  height: 46px;
+}
+.update-actions .primary {
+  font-size: 17px;
+  padding: 0 20px;
+  gap: 8px;
+}
 .profile {
   gap: 14px;
   padding-bottom: 22px;

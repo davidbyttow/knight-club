@@ -17,7 +17,8 @@
     "test:browser": "node --env-file=.env.local tests/browser.mjs",
     "test:presence": "node --env-file=.env.local tests/presence.mjs",
     "test:premove": "node tests/premove.mjs",
-    "test:push": "node --env-file=.env.local tests/push.mjs"
+    "test:push": "node --env-file=.env.local tests/push.mjs",
+    "test:updates": "node tests/updates.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito-sans": "5.3.1",

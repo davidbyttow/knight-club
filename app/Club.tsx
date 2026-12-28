@@ -9,6 +9,7 @@ import { gameOver, opponent, replay, turn, turnSerial, type Step } from "../lib/
 import { useClub } from "./useClub";
 import { useBotGame } from "./useBotGame";
 import { Access } from "./Access";
+import { AppUpdate } from "./AppUpdate";
 import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
 import { Game } from "./Game";
 import { AlertPrompt, Settings, useAlerts } from "./Notifications";
@@ -19,7 +20,7 @@ function Practice({ sound }: { sound: boolean }) {
   const board = useMemo(() => replay(steps), [steps]);
   const end = gameOver(board);
   return (
-    <section className="board-wrap practice">
+    <section className="board-wrap practice" data-in-progress={!!steps.length || undefined}>
       <Board
         board={board}
         last={steps.at(-1)}
@@ -53,7 +54,7 @@ function Practice({ sound }: { sound: boolean }) {
   );
 }
 
-export default function Club({ remembered }: { remembered: boolean }) {
+export default function Club({ remembered, version }: { remembered: boolean; version: string | null }) {
   const [sound, toggle] = useState(true);
   const {
     data,
@@ -311,6 +312,13 @@ export default function Club({ remembered }: { remembered: boolean }) {
             <Standings data={data} more={() => navigate("Leaderboard")} />
           </div>
         </main>
+      )}
+      {data && version && (
+        <AppUpdate
+          key={data.me}
+          version={version}
+          blocked={!!match || !!game || !!modal || busy || alerts.busy || offline || !!error}
+        />
       )}
       {data && (error || offline) && (
         <div role="alert" className="toast">

@@ -66,6 +66,12 @@ The bell and supported app icons show **1** when you need to respond or move. Yo
 
 On iPhone or iPad, open the site in Safari, use **Share → Add to Home Screen**, then launch the installed app, sign in and enable alerts there. In **Settings → Notifications → Knight Club**, allow notifications and badges. [Apple’s Web Push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) covers iOS and iPadOS 16.4 and later.
 
+## App updates
+
+When you return to Knight Club, a signed-in page checks for a new release. It checks again every minute while visible and online. If your page is behind, choose **Update** to refresh or **Later** to wait 30 minutes for that release. The prompt waits until you’re idle and out of games, pending challenges and unfinished practice positions. A fresh page already running the latest version skips the prompt.
+
+On Vercel the page and `/api/version` use `VERCEL_DEPLOYMENT_ID`. Elsewhere, set `KNIGHT_CLUB_BUILD_ID` to a unique value per release to enable update checks.
+
 ## Set up multiplayer
 
 1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
@@ -93,3 +99,4 @@ The multiplayer tests require an isolated local database. They check that the co
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:premove` checks queuing, cancellation, conditional captures, promotions and turn changes with simulated replies on desktop and mobile.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery and simulates app badge calls. This test requires Google Chrome.
+- `npm run test:updates` checks the update prompt with simulated releases and matches on desktop and mobile. Start the local server with `KNIGHT_CLUB_BUILD_ID=local-v1 npm run dev` first.
