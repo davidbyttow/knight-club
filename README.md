@@ -70,7 +70,7 @@ When you’re away, chat notifications show the sender’s name and the exact me
 
 The bell and supported app icons count games that need a response or move. **Games** shows all your boards and invitations with your turns first. Switching away from a live game leaves its clock running. An offline device may show an older badge until you reopen the app. The sound button controls board audio. To stop pushes on this device, choose **Turn off alerts** under the bell.
 
-On iPhone or iPad, open the site in Safari. Tap the **three lines** on the left of the address bar if Share is hidden. Choose **Share → Add to Home Screen**, turn on **Open as Web App** if shown, then tap **Add**. Launch Knight Club from the Home Screen, sign in and enable alerts. In **Settings → Notifications → Knight Club**, allow notifications and badges. [Apple’s Web Push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) covers iOS and iPadOS 16.4 and later.
+On iPhone or iPad, open the site in Safari. Tap **Share** (the square with an up arrow) on the toolbar. If the toolbar has no Share button, open the **three lines** or **•••** beside the address and tap **Share**. Choose **Add to Home Screen**, turn on **Open as Web App** if shown, then tap **Add**. Launch Knight Club from the Home Screen, sign in and enable alerts. In **Settings → Notifications → Knight Club**, allow notifications and badges. [Apple’s Web Push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) covers iOS and iPadOS 16.4 and later.
 
 ## App updates
 

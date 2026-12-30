@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Bell,
   BellRing,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Link2,
   PanelsTopLeft,
   RefreshCw,
+  Share,
   Smartphone,
   TabletSmartphone,
   X,
@@ -138,9 +140,23 @@ function SafariSteps() {
         </p>
       </li>
       <li>
-        <h2>Tap the three lines</h2>
-        <p>
-          Look at the bottom of Safari, just left of <strong>knightclub.app</strong>.
+        <h2>Tap Share in Safari</h2>
+        <p>Tap the square with an up arrow in Safari’s bottom toolbar. On iPad, look at the top.</p>
+        <div className={styles.safariToolbar} aria-hidden>
+          <ChevronLeft />
+          <ChevronRight />
+          <span className={styles.focus}>
+            <Share />
+          </span>
+          <BookOpen />
+          <Copy />
+        </div>
+        <p className={styles.tip}>
+          Hidden toolbar? Tap the bottom edge of the screen to bring it back.
+        </p>
+        <p className={styles.alternative}>
+          <strong>Only see the address bar?</strong> Tap the <strong>three lines</strong> or{" "}
+          <strong>•••</strong> beside the address, then tap <strong>Share</strong>.
         </p>
         <SafariDetail
           src={addressBar}
@@ -148,23 +164,22 @@ function SafariSteps() {
           target={[126, 1174, 56, 56]}
           alt="The three-line menu at the left end of Safari’s bottom address bar"
         />
-      </li>
-      <li>
-        <h2>Tap Share</h2>
-        <p>
-          Look for the up arrow above <strong>Add to Bookmarks</strong>.
-        </p>
         <SafariDetail
           src={pageMenu}
           frame={[118, 613, 322, 129]}
           target={[137, 636, 284, 49]}
           alt="Share highlighted in Safari’s page menu"
         />
+        <p>
+          <strong>No Share in this menu?</strong> Tap outside the menu to close it, then look for the
+          square with an up arrow on the toolbar.
+        </p>
       </li>
       <li>
         <h2>Tap Add to Home Screen</h2>
         <p>
-          Scroll down in the share menu past <strong>Find on Page</strong>.
+          Scroll down in the share menu. If you see <strong>View More</strong>, tap it to show all
+          actions.
         </p>
         <SafariDetail
           src={shareSheet}
@@ -413,8 +428,9 @@ export function InstallGuide() {
             {!android && (
               <>
                 <p>
-                  <strong>No three lines?</strong> If Safari already shows the Share button in the
-                  toolbar, tap it directly.
+                  <strong>Still can’t find Share?</strong> On iPhone, open Settings → Apps → Safari.
+                  Under Tabs, choose <strong>Bottom</strong> to show the full toolbar, then return to
+                  Safari.
                 </p>
                 <p>
                   <strong>Missing Add to Home Screen?</strong> Scroll to the bottom of the share menu
