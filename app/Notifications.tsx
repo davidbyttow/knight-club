@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, BellRing, LogOut, X } from "lucide-react";
-import { Avatar } from "./Art";
+import { Avatar, PlayerName } from "./Art";
 import { actionPlayer, incomingChat, turnSerial, type ClubData } from "../lib/chess";
 import { request, RequestError } from "./useClub";
 
 export function Modal({
   children,
   close,
+  onTap,
   title,
 }: {
   children: ReactNode;
-  close: () => void;
+  close?: () => void;
+  onTap?: (dialog: HTMLDialogElement) => void;
   title: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -23,15 +25,21 @@ export function Modal({
     <dialog
       ref={ref}
       aria-label={title}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        close?.();
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        if (onTap) onTap(e.currentTarget);
+        else if (e.target === ref.current) close?.();
       }}
     >
       <div className="dialog-inner">
-        <button className="icon close" onClick={close} aria-label="Close">
-          <X />
-        </button>
+        {close && (
+          <button className="icon close" onClick={close} aria-label="Close">
+            <X />
+          </button>
+        )}
         {children}
       </div>
     </dialog>
@@ -45,7 +53,6 @@ export async function currentSub() {
 }
 
 type Status = "checking" | "install" | "unsupported" | "blocked" | "off" | "on";
-const dismissKey = (name: string) => "hide-game-alerts-" + name;
 
 function onAppleMobile() {
   return (
@@ -99,7 +106,6 @@ export function useAlerts(data?: ClubData) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const [test, setTest] = useState<"sent" | "received" | "unconfirmed">();
-  const [hidden, hide] = useState(false);
   const changing = useRef(false);
   const attention = !!data?.match && actionPlayer(data.match) === me;
   const actionId = attention ? data?.match?.id : undefined;
@@ -127,13 +133,15 @@ export function useAlerts(data?: ClubData) {
   }, [status, matchId, chatAt]);
 
   useEffect(() => {
+    setStatus("checking");
     if (!me) return;
     let active = true;
-    hide(localStorage.getItem(dismissKey(me)) === "yes");
+    let generation = 0;
     fail("");
     setTest(undefined);
     async function inspect() {
       if (!me || changing.current || document.hidden) return;
+      const current = ++generation;
       const state = deviceStatus(pushKey);
       if (
         state !== "off" ||
@@ -145,12 +153,12 @@ export function useAlerts(data?: ClubData) {
       }
       try {
         const sub = await currentSub();
-        if (!active || changing.current) return;
+        if (!active || generation !== current || changing.current) return;
         // Restore the device record if the browser still owns an opted-in subscription.
         if (sub) await request({ action: "subscribe", sub });
-        if (active && !changing.current) setStatus(sub ? "on" : "off");
+        if (active && generation === current && !changing.current) setStatus(sub ? "on" : "off");
       } catch {
-        if (active && !changing.current) {
+        if (active && generation === current && !changing.current) {
           setStatus("off");
           fail("Couldn’t confirm registration. Turn on alerts to reconnect.");
         }
@@ -161,10 +169,14 @@ export function useAlerts(data?: ClubData) {
     }
     void inspect();
     document.addEventListener("visibilitychange", inspect);
+    window.addEventListener("focus", inspect);
+    window.addEventListener("pageshow", inspect);
     navigator.serviceWorker?.addEventListener("message", received);
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", inspect);
+      window.removeEventListener("focus", inspect);
+      window.removeEventListener("pageshow", inspect);
       navigator.serviceWorker?.removeEventListener("message", received);
     };
   }, [me, pushKey]);
@@ -188,11 +200,6 @@ export function useAlerts(data?: ClubData) {
     const timer = setTimeout(() => setTest("unconfirmed"), 15000);
     return () => clearTimeout(timer);
   }, [test]);
-
-  function dismiss() {
-    if (me) localStorage.setItem(dismissKey(me), "yes");
-    hide(true);
-  }
 
   async function run(action: "enable" | "disable" | "test") {
     if (!me || !pushKey || changing.current) return;
@@ -224,7 +231,6 @@ export function useAlerts(data?: ClubData) {
           }));
         await request({ action: "subscribe", sub });
         localStorage.setItem("push", me);
-        localStorage.removeItem(dismissKey(me));
         setStatus("on");
       } else {
         const sub = await currentSub();
@@ -239,7 +245,6 @@ export function useAlerts(data?: ClubData) {
           }
           localStorage.removeItem("push");
           setStatus("off");
-          dismiss();
         }
       }
     } catch (e) {
@@ -261,41 +266,12 @@ export function useAlerts(data?: ClubData) {
       wait(false);
     }
   }
-  return { status, busy, error, test, attention, chat, dismiss, run, hidden };
+  return { status, busy, error, test, attention, chat, run };
 }
 type Alerts = ReturnType<typeof useAlerts>;
 
-export function AlertPrompt({ alerts, open }: { alerts: Alerts; open: () => void }) {
-  const { status, hidden, dismiss, run } = alerts;
-  if (hidden || status === "checking" || status === "unsupported" || status === "on") return null;
-  return (
-    <aside className="alert-prompt">
-      <BellRing size={21} />
-      <div>
-        <strong>{status === "install" ? "Get alerts on your Home Screen" : "Get game alerts"}</strong>
-        <p>For challenges, turns and quick chats.</p>
-        <button
-          className="link"
-          onClick={() => {
-            open();
-            if (status === "off") void run("enable");
-          }}
-        >
-          {status === "install"
-            ? "How to install"
-            : status === "blocked"
-              ? "Check permissions"
-              : "Turn on alerts"}
-        </button>
-      </div>
-      <button className="icon" aria-label="Dismiss alert setup" onClick={dismiss}>
-        <X />
-      </button>
-    </aside>
-  );
-}
-
 export function Settings({
+  required,
   data,
   profile,
   close,
@@ -303,6 +279,7 @@ export function Settings({
   alerts,
   viewGame,
 }: {
+  required: boolean;
   data: ClubData;
   profile: boolean;
   close: () => void;
@@ -313,18 +290,25 @@ export function Settings({
   const { status, busy, error, test, run, attention } = alerts;
   const ios = onAppleMobile();
   return (
-    <Modal close={close} title={profile ? "Profile" : "Notifications"}>
-      {profile && (
+    <Modal close={required ? undefined : close} title={profile ? "Profile" : "Notifications"}>
+      {(profile || required) && (
         <div className="profile">
           <Avatar name={data.me} />
-          <h2>{data.me}</h2>
+          <h2>
+            <PlayerName name={data.me} />
+          </h2>
         </div>
       )}
       <div className="title">
         <BellRing />
-        <h2>Game alerts</h2>
+        <h2>{required ? "Enable game alerts" : "Game alerts"}</h2>
       </div>
-      {attention && !profile && (
+      {required && (
+        <p>
+          Turn on notifications to play. You’ll get challenges, turns and quick chats when you’re away.
+        </p>
+      )}
+      {attention && !profile && !required && (
         <button className="link view-action" onClick={viewGame}>
           {data.match?.status === "waiting"
             ? "View challenge from " + data.match.creator
@@ -365,10 +349,12 @@ export function Settings({
           {status === "on" && (
             <strong className="alerts-on">Alerts are on for {data.me} on this device.</strong>
           )}
-          <p>
-            Get alerts for challenges, accepted games and turns. When you’re away, quick chats show the
-            sender and message.
-          </p>
+          {!required && (
+            <p>
+              Get alerts for challenges, accepted games and turns. When you’re away, quick chats show
+              the sender and message.
+            </p>
+          )}
           {status === "on" ? (
             <>
               <button className="primary" disabled={busy} onClick={() => run("test")}>
@@ -397,12 +383,17 @@ export function Settings({
           )}
         </>
       )}
+      {required && (status === "blocked" || status === "unsupported") && (
+        <button className="primary" onClick={() => window.location.reload()}>
+          Check again
+        </button>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {profile && (
+      {(profile || required) && (
         <button
           className="plain"
           disabled={busy}

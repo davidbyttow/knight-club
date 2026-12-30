@@ -599,6 +599,9 @@ nav [aria-current]:after {
 .Carlos {
   background: #9cd0bd;
 }
+.Keagan {
+  background: #f6b7a3;
+}
 .Brian {
   background: #a3d6f4;
 }
@@ -625,16 +628,55 @@ nav [aria-current]:after {
   height: 36px;
   border-radius: 10px;
 }
-.bot-picker .choices,
-.choices.friends {
+.bot-picker .choices {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+.choices.friends {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
 .new-game .friends button {
-  flex-direction: column;
-  height: 96px;
-  gap: 6px;
-  font-size: 16px;
+  justify-content: flex-start;
+  height: 76px;
+  padding: 6px clamp(8px, 2.5vw, 13px);
+  gap: 9px;
+  font-size: 15px;
+}
+.friends .tick {
+  width: 14px;
+  top: 3px;
+  right: 3px;
+}
+.friends .surname {
+  display: block;
+}
+.pair .identity {
+  text-align: left;
+}
+.pair .identity:last-child {
+  text-align: right;
+}
+.player-name {
+  line-height: 1.16;
+}
+@media (max-width: 520px), (min-width: 851px) and (max-width: 990px) {
+  .seat .surname,
+  .record .surname {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .new-game .friends button {
+    padding: 5px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .friends .tick {
+    width: 11px;
+    top: 1px;
+    right: 1px;
+  }
 }
 .new-game .bot-picker .choices button {
   font-size: 14px;
@@ -669,7 +711,7 @@ nav [aria-current]:after {
 .opponent-name {
   display: grid;
   gap: 2px;
-  text-align: center;
+  text-align: left;
   line-height: 1.15;
 }
 .opponent-name small,
@@ -1240,24 +1282,6 @@ dialog::backdrop {
 }
 dialog p {
   margin-top: 14px;
-}
-.update-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  margin-top: 22px;
-}
-.update-actions button {
-  width: auto;
-  margin: 0;
-  padding: 0 14px;
-  height: 46px;
-}
-.update-actions .primary {
-  font-size: 17px;
-  padding: 0 20px;
-  gap: 8px;
 }
 .profile {
   gap: 14px;
@@ -1927,34 +1951,6 @@ nav .turn-link {
     display: none;
   }
 }
-.alert-prompt {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 15px 12px 13px 18px;
-  background: #30372b;
-  border: 1px solid #485a38;
-  border-radius: 16px;
-}
-.alert-prompt > svg {
-  margin-top: 2px;
-  color: var(--green);
-}
-.alert-prompt p {
-  color: #c5cdbd;
-  font-size: 14px;
-  margin-top: 2px;
-}
-.alert-prompt .link {
-  min-height: 32px;
-  margin-top: 2px;
-}
-.alert-prompt .icon {
-  margin: -6px -4px 0 auto;
-}
-.alert-prompt .icon svg {
-  width: 17px;
-}
 .game-bell {
   position: relative;
 }
@@ -1991,9 +1987,4 @@ nav .turn-link {
 }
 .dialog-inner strong:not(.alerts-on) {
   color: #fafaf5;
-}
-@media (max-width: 850px) {
-  .alert-prompt {
-    order: -1;
-  }
 }

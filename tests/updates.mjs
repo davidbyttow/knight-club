@@ -46,7 +46,6 @@ async function test(mobile) {
     if (hold) await hold;
     await route.fulfill({ status: fail ? 503 : 200, json: { version: latest } });
   });
-  if (!mobile) await page.clock.install();
   await page.goto(root, { waitUntil: "networkidle" });
   let reloads = 0;
   page.on("load", () => reloads++);
@@ -69,27 +68,22 @@ async function test(mobile) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.UPDATE_SHOTS)
     await page.screenshot({ path: ".private/update-" + (mobile ? "phone" : "desktop") + ".png" });
-  await tap(button("Later"));
-  await resume();
-  await noPrompt();
+  assert.equal(await button("Later").count(), 0);
+  assert.equal(await prompt.getByRole("button", { name: "Close" }).count(), 0);
+  await page.keyboard.press("Escape");
+  assert.ok(await prompt.isVisible());
 
   if (mobile) {
-    // A newer release is eligible immediately, even during the snooze.
-    latest = "release-3";
-    await resume();
-    await prompt.waitFor();
     fail = true;
     await tap(button("Update"));
     await prompt.getByRole("alert").waitFor();
     fail = false;
-    await Promise.all([page.waitForEvent("load"), tap(button("Update"))]);
+    await Promise.all([page.waitForEvent("load"), page.touchscreen.tap(10, 10)]);
     assert.equal(
       await page.evaluate(() => performance.getEntriesByType("navigation")[0].type),
       "reload",
     );
   } else {
-    await page.clock.fastForward(31 * 60000);
-    await prompt.waitFor();
     // A challenge arriving during the recheck takes priority over the reload.
     const gate = Promise.withResolvers();
     hold = gate.promise;

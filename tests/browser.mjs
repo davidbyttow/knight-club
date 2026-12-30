@@ -230,9 +230,9 @@ try {
   await button(c, "Previous").tap();
   await c.locator('[aria-label="h5 White queen"]').waitFor();
   await button(d, "Leaderboard").click();
-  assert.equal(await d.locator(".standings .table-row:not(.labels)").count(), 4);
-  assert.equal(await d.locator(".pair").count(), 6);
-  assert.equal(await d.locator(".pair .avatar.Brian").count(), 3);
+  assert.equal(await d.locator(".standings .table-row:not(.labels)").count(), 5);
+  assert.equal(await d.locator(".pair").count(), 10);
+  assert.equal(await d.locator(".pair .avatar.Keagan").count(), 4);
   await d.getByLabel("Rank players by").selectOption("time");
   await d.getByText("Fastest win", { exact: true }).last().waitFor();
   await shot(d, "scores");
@@ -253,13 +253,21 @@ try {
   await button(d, "Challenge Carlos").waitFor();
   const b = await sign("BRIAN", url, true);
   await b.locator(".profile-btn .avatar.Brian").waitFor();
-  for (const page of [b, d, j, c]) {
+  const k = await sign("KEAGAN", url, true);
+  await k.locator(".profile-btn .avatar.Keagan").waitFor();
+  const fullName = (id) => [id, process.env[id.toUpperCase() + "_SURNAME"]].filter(Boolean).join(" ");
+  for (const id of ["David", "Jason", "Carlos", "Brian", "Keagan"]) {
+    const row = k.locator(".standings .table-row").filter({ has: k.locator(".avatar." + id) });
+    assert.equal(await row.locator(".player-name").textContent(), fullName(id));
+  }
+  await shot(k, "keagan-lobby");
+  for (const page of [b, d, j, c, k]) {
     await page.locator(".friends").waitFor();
     const choices = await page
       .locator(".friends button")
       .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-    assert.equal(choices.length, 3);
-    assert.equal(new Set(choices).size, 1);
+    assert.equal(choices.length, 4);
+    assert.equal(new Set(choices).size, 2);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await shot(b, "brian-lobby");
@@ -290,7 +298,16 @@ try {
   await button(b, "Challenge David").tap();
   await button(d, "Decline").click();
   await button(b, "Challenge David").waitFor();
-  console.log("Four-player lobby, six pairings and two simultaneous games passed");
+  await button(k, "Jason").tap();
+  await button(k, "Challenge Jason").tap();
+  await button(j, "Accept challenge").tap();
+  await k.locator(".seat .avatar.Jason").waitFor();
+  await button(k, "Cancel game").tap();
+  await button(j, "Keagan").tap();
+  await button(j, "Challenge Keagan").tap();
+  await button(k, "Decline").tap();
+  await button(j, "Challenge David").waitFor();
+  console.log("Five-player lobby, display names, ten pairings and simultaneous games passed");
   await button(j, "Profile").tap();
   await button(j, "Sign out").tap();
   await button(j, "0").waitFor();

@@ -1,6 +1,6 @@
 import { Chess, type Color, type Square } from "chess.js";
 
-export const players = ["David", "Carlos", "Jason", "Brian"] as const;
+export const players = ["David", "Carlos", "Jason", "Brian", "Keagan"] as const;
 export type Player = (typeof players)[number];
 export const modes = { "3+2": [3, 2], "5+3": [5, 3] } as const;
 export type Mode = keyof typeof modes;
@@ -71,6 +71,7 @@ export type Command =
 export type PlayerSession = { player: Player; board?: number | null };
 export type ClubData = {
   me: Player;
+  surnames?: Partial<Record<Player, string>>;
   match: Match | null;
   playingElsewhere: Player[];
   history: Summary[];

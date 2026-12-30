@@ -12,7 +12,7 @@ import { Access } from "./Access";
 import { AppUpdate } from "./AppUpdate";
 import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
 import { Game, useRecent } from "./Game";
-import { AlertPrompt, Settings, useAlerts } from "./Notifications";
+import { Settings, useAlerts } from "./Notifications";
 
 function Practice({ sound }: { sound: boolean }) {
   const [steps, set] = useState<Step[]>([]);
@@ -84,6 +84,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
   const computer = useBotGame(data?.me, !!match || !!result, sound);
   const humanGame = live ? match : result;
   const game = humanGame ?? computer.game;
+  const needsAlerts =
+    !!data?.pushKey && !game && !modal && alerts.status !== "checking" && alerts.status !== "on";
   const toMove = game?.status === "active" ? game[turn(game)] : undefined;
   const myTurn = !!toMove && toMove === data?.me;
   useEffect(() => {
@@ -136,6 +138,7 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
   return (
     <Presence
       value={{
+        surnames: data?.surnames,
         online: offline ? undefined : online,
         playingElsewhere: offline ? undefined : data?.playingElsewhere,
       }}
@@ -309,7 +312,6 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                 setBotMode={setBotMode}
               />
             )}
-            <AlertPrompt alerts={alerts} open={() => show("alerts")} />
             <Standings data={data} more={() => navigate("Leaderboard")} />
           </div>
         </main>
@@ -318,7 +320,9 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
         <AppUpdate
           key={data.me}
           version={version}
-          blocked={!!match || !!game || !!modal || busy || alerts.busy || offline || !!error}
+          blocked={
+            !!match || !!game || !!modal || needsAlerts || busy || alerts.busy || offline || !!error
+          }
         />
       )}
       {showChat && data && match && !error && !offline && (
@@ -341,8 +345,9 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
           </button>
         </div>
       )}
-      {data && modal && (
+      {data && (modal || needsAlerts) && (
         <Settings
+          required={needsAlerts}
           alerts={alerts}
           viewGame={() => {
             setResult(undefined);

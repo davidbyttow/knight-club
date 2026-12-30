@@ -24,7 +24,7 @@ import {
   type Mode,
   type Summary,
 } from "../lib/chess";
-import { Avatar, usePlayerStatus } from "./Art";
+import { Avatar, PlayerName, usePlayerStatus } from "./Art";
 import { BotPicker, type StartBot } from "./Bots";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
@@ -33,7 +33,7 @@ function OpponentName({ name }: { name: Player }) {
   const status = usePlayerStatus(name);
   return (
     <span className="opponent-name">
-      {name}
+      <PlayerName name={name} />
       <small id={"status-" + name} data-status={status} hidden={!status}>
         {status}
       </small>
@@ -163,7 +163,17 @@ export function Invitation({ data, busy, send }: Actions) {
       <span className="format">
         <Zap size={16} fill="currentColor" /> {g.mode.replace("+", " + ")} Blitz
       </span>
-      <h1>{ready || sent ? "Waiting for " + them : them + " challenged you"}</h1>
+      <h1>
+        {ready || sent ? (
+          <>
+            Waiting for <PlayerName name={them} />
+          </>
+        ) : (
+          <>
+            <PlayerName name={them} /> challenged you
+          </>
+        )}
+      </h1>
       <p>
         {ready
           ? "The board opens when the challenger returns. Clocks start on White’s first move."
@@ -291,7 +301,7 @@ export function Standings({
             <span>{i + 1}</span>
             <span className="identity">
               <Avatar name={name} />
-              {name}
+              <PlayerName name={name} />
               {name === data.me && <small>You</small>}
             </span>
             {fastest ? (
@@ -325,7 +335,7 @@ export function Rivalries({ history }: { history: Summary[] }) {
             <div className="pair" key={p + q}>
               <span className="identity">
                 <Avatar name={p} />
-                {p}
+                <PlayerName name={p} />
               </span>
               <div>
                 <b>
@@ -336,7 +346,7 @@ export function Rivalries({ history }: { history: Summary[] }) {
                 </small>
               </div>
               <span className="identity">
-                {q}
+                <PlayerName name={q} />
                 <Avatar name={q} />
               </span>
             </div>
@@ -383,7 +393,7 @@ export function GameHistory({ data, open }: { data: ClubData; open: (g: Summary)
         <button className="record" key={g.id} onClick={() => open(g)}>
           <span>
             <strong>
-              {g.w} <em>vs</em> {g.b}
+              <PlayerName name={g.w} /> <em>vs</em> <PlayerName name={g.b} />
             </strong>
             <small>
               {new Date(g.ended!).toLocaleString(undefined, {

@@ -36,7 +36,7 @@ import {
 } from "../lib/chess";
 import { legalPremove } from "../lib/premove";
 import { Piece } from "./Piece";
-import { Avatar, usePlayerStatus } from "./Art";
+import { Avatar, PlayerName, usePlayerStatus } from "./Art";
 import { Board, Tools } from "./Board";
 import { enableAudio, prepareVictory, soundMove } from "./sounds";
 import { Victory } from "./Victory";
@@ -163,7 +163,7 @@ function Seat({
       <span className="identity">
         {robot ? <BotAvatar name={name} /> : <Avatar name={name} boardCreated={boardCreated} />}
         <span>
-          {name}{" "}
+          {robot ? name : <PlayerName name={name} />}{" "}
           {active ? (
             <small className={me === name ? "turn-badge mine" : "turn-badge"}>
               {me === name ? "Your move" : robot ? "Thinking…" : "To move"}

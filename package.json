@@ -13,6 +13,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "predev": "node scripts/local.mjs",
     "test:board": "node tests/board.mjs",
+    "test:alerts": "node tests/alerts.mjs",
     "test:bots": "node tests/bots.mjs",
     "test:browser": "node --env-file=.env.local tests/browser.mjs",
     "test:presence": "node --env-file=.env.local tests/presence.mjs",

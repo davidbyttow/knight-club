@@ -1,45 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { latestVersion, watchVersions } from "../lib/updates";
 import { Modal } from "./Notifications";
 
 export function AppUpdate({ version, blocked }: { version: string; blocked: boolean }) {
   const [available, setAvailable] = useState<string>();
-  const deferred = useRef<{ version: string; until: number } | null>(null);
   useEffect(() => {
     if (blocked) {
       setAvailable(undefined);
       return;
     }
     return watchVersions((latest) => {
-      const later = deferred.current;
-      const snoozed = later?.version === latest && later.until > Date.now();
-      setAvailable(latest && latest !== version && !snoozed ? latest : undefined);
+      setAvailable(latest && latest !== version ? latest : undefined);
     });
   }, [version, blocked]);
 
   if (blocked || !available) return null;
-  return (
-    <UpdatePrompt
-      version={version}
-      later={() => {
-        deferred.current = { version: available, until: Date.now() + 30 * 60000 };
-        setAvailable(undefined);
-      }}
-      dismiss={() => setAvailable(undefined)}
-    />
-  );
+  return <UpdatePrompt version={version} dismiss={() => setAvailable(undefined)} />;
 }
 
-function UpdatePrompt({
-  version,
-  later,
-  dismiss,
-}: {
-  version: string;
-  later: () => void;
-  dismiss: () => void;
-}) {
+function UpdatePrompt({ version, dismiss }: { version: string; dismiss: () => void }) {
   const [idle, setIdle] = useState(false);
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -72,14 +52,14 @@ function UpdatePrompt({
     };
   }, [idle]);
 
-  async function update(button: HTMLButtonElement) {
+  async function update(dialog: HTMLDialogElement) {
     if (checking) return;
     setChecking(true);
     setFailed(false);
     try {
       const latest = await latestVersion();
-      // A challenge can arrive or the player can choose Later during this request.
-      if (!button.isConnected || document.hidden || !navigator.onLine) return;
+      // A challenge can arrive while the release is being rechecked.
+      if (!dialog.isConnected || !dialog.open || document.hidden || !navigator.onLine) return;
       if (latest === version) dismiss();
       else window.location.reload();
     } catch {
@@ -91,28 +71,18 @@ function UpdatePrompt({
 
   if (!idle) return null;
   return (
-    <Modal close={later} title="Update available">
+    <Modal onTap={update} title="Update available">
       <h2>Update available</h2>
-      <p>Refresh to use the latest version of Knight Club.</p>
+      <p>Tap to load the latest version of Knight Club and continue.</p>
       {failed && (
         <p className="error" role="alert">
           Couldn’t check for updates. Please try again.
         </p>
       )}
-      <div className="update-actions">
-        <button type="button" className="plain" onClick={later}>
-          Later
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={checking}
-          onClick={(event) => void update(event.currentTarget)}
-        >
-          <RefreshCw size={19} aria-hidden="true" />
-          {checking ? "Checking…" : "Update"}
-        </button>
-      </div>
+      <button type="button" className="primary" disabled={checking}>
+        <RefreshCw size={19} aria-hidden="true" />
+        {checking ? "Checking…" : "Update"}
+      </button>
     </Modal>
   );
 }

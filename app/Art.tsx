@@ -1,10 +1,21 @@
 import { createContext, useContext } from "react";
-import type { Player, PlayerSession } from "../lib/chess";
+import type { ClubData, Player, PlayerSession } from "../lib/chess";
 
 export const Presence = createContext<{
+  surnames?: ClubData["surnames"];
   online?: readonly PlayerSession[];
   playingElsewhere?: Player[];
 }>({});
+
+export function PlayerName({ name }: { name: Player }) {
+  const surname = useContext(Presence).surnames?.[name];
+  return (
+    <span className="player-name">
+      {name}
+      {surname && <span className="surname"> {surname}</span>}
+    </span>
+  );
+}
 
 export function usePlayerStatus(name: Player | undefined, boardCreated?: number) {
   const { online, playingElsewhere } = useContext(Presence);
@@ -170,6 +181,27 @@ export function Avatar({ name, boardCreated }: { name: Player; boardCreated?: nu
               </g>
             ))}
             <path d="M26 44Q32 41 38 44Q37 50 32 50Q27 50 26 44Z" fill="#202839" />
+          </>
+        ) : name === "Keagan" ? (
+          <>
+            <path
+              d="M7 31 7 9Q8 6 11 8L25 17H39L53 8Q56 6 57 9L57 31Q62 55 32 57Q2 55 7 31Z"
+              fill="#f9b04c"
+            />
+            <path d="M11 13 20 19 11 24ZM53 13 44 19 53 24Z" fill="#bc6843" />
+            <path
+              d="M25 17H30L28 26ZM34 17H39L36 26ZM7 31 17 35 6 37ZM57 31 47 35 58 37ZM7 40 17 42 9 46ZM57 40 47 42 55 46Z"
+              fill="#87442b"
+            />
+            <path d="M15 47Q17 36 32 40Q47 36 49 47Q46 56 32 57Q18 56 15 47Z" fill="#fff2cf" />
+            <path d="M20 31v4m24-4v4" stroke="#3b2520" strokeWidth="5" strokeLinecap="round" />
+            <path d="M27 40H37L32 45Z" fill="#633224" />
+            <path
+              d="M32 44V47M25 47Q28 51 32 47Q36 51 39 47"
+              stroke="#633224"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
           </>
         ) : (
           <>

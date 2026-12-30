@@ -44,8 +44,11 @@ async function sign(player) {
   await p.goto(root, { waitUntil: "networkidle" });
   for (const digit of process.env[player + "_CODE"]) await click(p, digit);
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt === 0) await p.locator(".alert-prompt .link").click();
-    else await click(p.locator("dialog"), "Turn on alerts");
+    await click(p.locator("dialog"), "Turn on alerts");
+    if (attempt === 0) {
+      await p.locator("dialog").waitFor({ state: "hidden" });
+      await click(p, "Game alerts");
+    }
     await p.getByText("Turn off alerts").waitFor();
     const sent = p.waitForResponse(
       (r) =>

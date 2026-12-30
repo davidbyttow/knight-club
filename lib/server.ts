@@ -228,6 +228,10 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
       jsonb_array_length(game->'moves') as plies from knight_club.matches where status='finished' order by ended desc`;
     return {
       me,
+      // First names are stable IDs in sessions, past games and subscriptions.
+      surnames: Object.fromEntries(
+        players.map((p) => [p, process.env[p.toUpperCase() + "_SURNAME"]?.trim()]),
+      ),
       match,
       // Other players can see who is busy without seeing the board.
       playingElsewhere: open.flatMap(({ game }) =>
