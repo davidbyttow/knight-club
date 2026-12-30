@@ -13,6 +13,10 @@ npm run dev
 
 Open [the local app](http://127.0.0.1:3000). On a phone-sized screen, tap **Practice**. The practice board works without a database or access code.
 
+## Install on a phone
+
+Send [knightclub.app/install](https://knightclub.app/install) to new players and share their access code separately. The public guide includes illustrated iPhone, iPad and Android setup steps. On a computer, scan the QR code to open the same page on a phone.
+
 ## Playing
 
 Each player signs in with a four-digit code. The app remembers the device for 90 days. Tap your profile icon to sign out, open **View my stats**, or choose **Change avatar**. Pick one of the 25 icons and tap **Save avatar** to use it on every device.
@@ -93,6 +97,8 @@ Four-digit codes are intended for low-stakes games among friends. Anyone who kno
 Run `npm test`, `npm run typecheck` and `npm run build` for the rules, types and production build.
 
 With the development server running, install Chromium with `npx playwright install chromium` and run `npm run test:board` to check mouse and touch controls on the practice board.
+
+Run `npm run test:install` to check the public guide, device controls, copy link, install prompt and Home Screen launch. These checks do not require a database.
 
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys. For the browser and presence suites, start the local server with `VAPID_PUBLIC_KEY="" npm run dev` so those sessions do not need push subscriptions. Use the normal local keys for the push suite.
 

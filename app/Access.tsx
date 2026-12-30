@@ -83,6 +83,9 @@ export function Access({
         </div>
         <small>
           <LockKeyhole size={14} /> Private club
+          <a className="install-link" href="/install">
+            Install app
+          </a>
         </small>
       </div>
     </section>

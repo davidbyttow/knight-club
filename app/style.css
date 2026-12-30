@@ -506,6 +506,25 @@ nav [aria-current]:after {
   color: #a2a49b;
   font-size: 13px;
 }
+.install-link {
+  display: inline-block;
+  color: var(--green);
+  font-weight: 850;
+  text-underline-offset: 3px;
+}
+.access .install-link {
+  margin-left: 8px;
+  padding: 10px 6px;
+  margin-block: -10px;
+}
+dialog .install-link {
+  margin-top: 14px;
+}
+@media (display-mode: standalone) {
+  .install-link {
+    display: none;
+  }
+}
 .title {
   gap: 12px;
 }

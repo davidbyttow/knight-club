@@ -436,6 +436,9 @@ export function Settings({
               <strong>Allow</strong>.
             </li>
           </ol>
+          <a href="/install" className="install-link">
+            View illustrated setup guide
+          </a>
         </>
       ) : status === "blocked" ? (
         <p>
