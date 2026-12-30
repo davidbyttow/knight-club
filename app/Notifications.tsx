@@ -426,7 +426,8 @@ export function Settings({
           <p>iPhone and iPad can receive alerts from the installed app.</p>
           <ol>
             <li>
-              In Safari, tap <strong>Share → Add to Home Screen</strong>.
+              In Safari, tap the <strong>three lines</strong> on the left of the address bar, then{" "}
+              <strong>Share → Add to Home Screen</strong>.
             </li>
             <li>
               Leave <strong>Open as Web App</strong> on if shown and tap <strong>Add</strong>.

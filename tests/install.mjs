@@ -34,7 +34,21 @@ try {
     await page.goto(guide, { waitUntil: "networkidle" });
     const platform = button(page, android ? "Android" : "iPhone & iPad");
     assert.equal(await platform.getAttribute("aria-pressed"), "true");
-    assert.equal(await page.locator("ol li").count(), 5);
+    assert.equal(await page.locator("ol li").count(), android ? 5 : 7);
+    const screenshots = page.locator("ol img[alt]:not([alt=''])");
+    assert.equal(await screenshots.count(), android ? 0 : 4);
+    if (!android) {
+      assert.deepEqual((await page.locator("ol h2").allTextContents()).slice(0, 4), [
+        "Open this page in Safari",
+        "Tap the three lines",
+        "Tap Share",
+        "Tap Add to Home Screen",
+      ]);
+      for (const image of await screenshots.all()) {
+        await image.scrollIntoViewIfNeeded();
+        await image.evaluate((img) => img.decode());
+      }
+    }
     assert.equal(await page.locator("input").count(), 0);
     assert.doesNotMatch(await page.locator("body").innerText(), /\d{4}/);
     assert.equal(await page.locator('img[src="/install-qr.svg"]').isVisible(), !device);

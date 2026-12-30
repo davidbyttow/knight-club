@@ -62,6 +62,7 @@ async function test(ios) {
   assert.ok(await setup.isVisible());
   assert.equal(await button("Close").count(), 0);
   if (ios) {
+    await setup.getByText("three lines", { exact: true }).waitFor();
     await setup.getByText(/Add to Home Screen/).waitFor();
     assert.equal(await button("Turn on alerts").count(), 0);
   } else {

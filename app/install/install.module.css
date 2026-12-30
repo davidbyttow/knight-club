@@ -202,6 +202,36 @@
   color: #f6f7ef;
   font-weight: 850;
 }
+.safariIcon,
+.screenshot {
+  position: relative;
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px #ffffff15;
+}
+.safariIcon {
+  float: right;
+  width: 48px;
+  margin: 5px 0 5px 12px;
+  border-radius: 23%;
+}
+.screenshot {
+  margin-top: 12px;
+  max-width: 360px;
+  border-radius: 15px;
+}
+.safariIcon img,
+.screenshot img,
+.screenshot span {
+  position: absolute;
+}
+.screenshot span {
+  box-shadow:
+    0 0 0 1px #203017,
+    0 0 0 4px var(--green),
+    0 0 0 5px #203017b3,
+    0 0 0 600px #10140e40;
+}
 .example,
 .finish {
   width: 100%;

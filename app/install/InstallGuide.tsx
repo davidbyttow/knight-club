@@ -1,5 +1,6 @@
 "use client";
 
+import Image, { type StaticImageData } from "next/image";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -15,13 +16,15 @@ import {
   Link2,
   PanelsTopLeft,
   RefreshCw,
-  Share,
   Smartphone,
-  SquarePlus,
   TabletSmartphone,
   X,
 } from "lucide-react";
 import { Forest } from "../Art";
+import addressBar from "./screens/address-bar.jpg";
+import pageMenu from "./screens/page-menu.jpg";
+import safari from "./screens/safari.jpg";
+import shareSheet from "./screens/share-sheet.jpg";
 import styles from "./install.module.css";
 
 const guideUrl = "https://knightclub.app/install";
@@ -77,23 +80,131 @@ function AppIcon({ size = 40 }: { size?: number }) {
   return <img src="/icon-192.png" className={styles.icon} width={size} height={size} alt="" />;
 }
 
-// These are non-interactive details from the browser UI. Each illustration is
-// paired with the complete instruction in text, including alternate menu labels.
-function BrowserSteps({ android }: { android: boolean }) {
+// Keep the frame and the tap target in the original screenshot's pixel coordinates
+// so the highlight stays over the same control at every screen width.
+type Rect = [x: number, y: number, width: number, height: number];
+
+function SafariDetail({
+  src,
+  alt,
+  frame: [x, y, width, height],
+  target,
+}: {
+  src: StaticImageData;
+  alt: string;
+  frame: Rect;
+  target?: Rect;
+}) {
+  return (
+    <div
+      className={target ? styles.screenshot : styles.safariIcon}
+      style={{ aspectRatio: width / height }}
+    >
+      <Image
+        src={src}
+        alt={alt}
+        unoptimized
+        style={{
+          width: (src.width / width) * 100 + "%",
+          height: "auto",
+          left: (-x / width) * 100 + "%",
+          top: (-y / height) * 100 + "%",
+        }}
+      />
+      {target && (
+        <span
+          aria-hidden
+          style={{
+            left: ((target[0] - x) / width) * 100 + "%",
+            top: ((target[1] - y) / height) * 100 + "%",
+            width: (target[2] / width) * 100 + "%",
+            height: (target[3] / height) * 100 + "%",
+            borderRadius: target[2] === target[3] ? "50%" : "12px",
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SafariSteps() {
   return (
     <>
       <li>
-        <h2>Open this page in {android ? "Chrome" : "Safari"}</h2>
-        {android ? (
-          <p>
-            Tap the <strong>three dots</strong> to the right of the address bar.
-          </p>
-        ) : (
-          <p>
-            Tap <strong>Share</strong> (the square with an up arrow). If it’s hidden, open the page menu
-            or <strong>•••</strong>, then tap <strong>Share</strong>.
-          </p>
-        )}
+        <SafariDetail src={safari} frame={[8, 17, 204, 204]} alt="Safari’s blue compass icon" />
+        <h2>Open this page in Safari</h2>
+        <p>
+          In another app? Tap <strong>Copy link</strong> above and paste the link into Safari.
+        </p>
+      </li>
+      <li>
+        <h2>Tap the three lines</h2>
+        <p>
+          Look at the bottom of Safari, just left of <strong>knightclub.app</strong>.
+        </p>
+        <SafariDetail
+          src={addressBar}
+          frame={[110, 1146, 369, 112]}
+          target={[126, 1174, 56, 56]}
+          alt="The three-line menu at the left end of Safari’s bottom address bar"
+        />
+      </li>
+      <li>
+        <h2>Tap Share</h2>
+        <p>
+          Look for the up arrow above <strong>Add to Bookmarks</strong>.
+        </p>
+        <SafariDetail
+          src={pageMenu}
+          frame={[118, 613, 322, 129]}
+          target={[137, 636, 284, 49]}
+          alt="Share highlighted in Safari’s page menu"
+        />
+      </li>
+      <li>
+        <h2>Tap Add to Home Screen</h2>
+        <p>
+          Scroll down in the share menu past <strong>Find on Page</strong>.
+        </p>
+        <SafariDetail
+          src={shareSheet}
+          frame={[25, 811, 371, 158]}
+          target={[42, 887, 337, 58]}
+          alt="Add to Home Screen highlighted beside the square with a plus sign"
+        />
+      </li>
+      <li>
+        <h2>Confirm with Add</h2>
+        <p>
+          Turn on <strong>Open as Web App</strong> if you see it. Tap <strong>Add</strong> in the top
+          right.
+        </p>
+        <div className={styles.example} aria-hidden>
+          <div className={styles.sheet}>
+            <div>
+              <X size={17} />
+              <span>Add to Home Screen</span>
+              <b className={styles.focus}>Add</b>
+            </div>
+            <div>
+              Open as Web App
+              <i />
+            </div>
+          </div>
+        </div>
+      </li>
+    </>
+  );
+}
+
+function AndroidSteps() {
+  return (
+    <>
+      <li>
+        <h2>Open this page in Chrome</h2>
+        <p>
+          Tap the <strong>three dots</strong> to the right of the address bar.
+        </p>
         <div className={styles.example} aria-hidden>
           <div className={styles.toolbar}>
             <ChevronLeft />
@@ -102,23 +213,18 @@ function BrowserSteps({ android }: { android: boolean }) {
               knightclub.app
               <RefreshCw size={14} />
             </span>
-            <span className={styles.focus}>{android ? <EllipsisVertical /> : <Share />}</span>
+            <span className={styles.focus}>
+              <EllipsisVertical />
+            </span>
           </div>
         </div>
       </li>
       <li>
-        <h2>{android ? "Find the install option" : "Add to your Home Screen"}</h2>
-        {android ? (
-          <p>
-            Tap <strong>Install and create shortcut</strong>. Some versions show{" "}
-            <strong>Add to Home screen</strong> or <strong>Install app</strong>.
-          </p>
-        ) : (
-          <p>
-            Scroll down and tap <strong>Add to Home Screen</strong>. Missing it? Scroll to{" "}
-            <strong>Edit Actions</strong> and add it there.
-          </p>
-        )}
+        <h2>Find the install option</h2>
+        <p>
+          Tap <strong>Install and create shortcut</strong>. Some versions show{" "}
+          <strong>Add to Home screen</strong> or <strong>Install app</strong>.
+        </p>
         <div className={styles.example} aria-hidden>
           <div className={styles.menu}>
             <span>
@@ -126,57 +232,27 @@ function BrowserSteps({ android }: { android: boolean }) {
               Copy
             </span>
             <span className={styles.focus}>
-              {android ? (
-                <>
-                  <Download />
-                  Install and create shortcut
-                  <ChevronRight />
-                </>
-              ) : (
-                <>
-                  <SquarePlus />
-                  Add to Home Screen
-                </>
-              )}
+              <Download />
+              Install and create shortcut
+              <ChevronRight />
             </span>
           </div>
         </div>
       </li>
       <li>
-        <h2>{android ? "Install Knight Club" : "Confirm the app"}</h2>
-        {android ? (
-          <p>
-            Tap <strong>Install</strong> and confirm if asked. If you get a choice, select{" "}
-            <strong>Install app</strong>.
-          </p>
-        ) : (
-          <p>
-            Turn on <strong>Open as Web App</strong> if you see it. Tap <strong>Add</strong> in the top
-            right.
-          </p>
-        )}
+        <h2>Install Knight Club</h2>
+        <p>
+          Tap <strong>Install</strong> and confirm if asked. If you get a choice, select{" "}
+          <strong>Install app</strong>.
+        </p>
         <div className={styles.example} aria-hidden>
-          {android ? (
-            <div className={styles.androidPrompt}>
-              <AppIcon />
-              <span>
-                Knight Club<small>knightclub.app</small>
-              </span>
-              <b className={styles.focus}>Install</b>
-            </div>
-          ) : (
-            <div className={styles.sheet}>
-              <div>
-                <X size={17} />
-                <span>Add to Home Screen</span>
-                <b className={styles.focus}>Add</b>
-              </div>
-              <div>
-                Open as Web App
-                <i />
-              </div>
-            </div>
-          )}
+          <div className={styles.androidPrompt}>
+            <AppIcon />
+            <span>
+              Knight Club<small>knightclub.app</small>
+            </span>
+            <b className={styles.focus}>Install</b>
+          </div>
         </div>
       </li>
     </>
@@ -321,7 +397,7 @@ export function InstallGuide() {
         </div>
         <div className={styles.steps}>
           <ol aria-label={android ? "Android installation" : "iPhone and iPad installation"}>
-            {!(android && installed) && <BrowserSteps android={android} />}
+            {android ? !installed && <AndroidSteps /> : <SafariSteps />}
             <FinishSteps />
           </ol>
           <details className={styles.help}>
@@ -334,6 +410,18 @@ export function InstallGuide() {
               <strong>Copy link</strong> at the top of this guide. Paste the link into{" "}
               {android ? "Chrome" : "Safari"} and open it.
             </p>
+            {!android && (
+              <>
+                <p>
+                  <strong>No three lines?</strong> If Safari already shows the Share button in the
+                  toolbar, tap it directly.
+                </p>
+                <p>
+                  <strong>Missing Add to Home Screen?</strong> Scroll to the bottom of the share menu
+                  and tap <strong>Edit Actions</strong> to add it.
+                </p>
+              </>
+            )}
             <p>
               <strong>Missing your code?</strong> Ask the friend who invited you.
             </p>
