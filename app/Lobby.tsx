@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bot as Robot,
   Check,
   ChevronRight,
   Clock3,
+  CalendarDays,
+  Layers,
+  Plus,
   Copy,
   History,
   Hourglass,
@@ -15,6 +18,14 @@ import {
 } from "lucide-react";
 import {
   modes,
+  actionPlayer,
+  formatClock,
+  formatMode,
+  openGames,
+  remaining,
+  runningClock,
+  side,
+  turn,
   players,
   ranking,
   opponent,
@@ -24,8 +35,10 @@ import {
   type Mode,
   type Summary,
 } from "../lib/chess";
-import { Avatar, PlayerName, usePlayerStatus } from "./Art";
-import { BotPicker, type StartBot } from "./Bots";
+import { BotStats } from "./Stats";
+import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
+import { BotAvatar, BotPicker, type StartBot } from "./Bots";
+import type { BotMatch } from "../lib/bots";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
 
@@ -46,16 +59,17 @@ export function NewGame({
   busy,
   send,
   startBot,
+  resumeBot,
   botMode,
   setBotMode,
 }: Actions & {
   startBot: StartBot;
+  resumeBot?: () => void;
   botMode: boolean;
   setBotMode: (value: boolean) => void;
 }) {
   const others = players.filter((p) => p !== data.me);
   const [rival, choose] = useState<Player>(others[0]);
-  const inGame = usePlayerStatus(rival) === "In game";
   const [mode, time] = useState<Mode>("3+2");
   return (
     <section className="card inset new-game">
@@ -74,10 +88,21 @@ export function NewGame({
         </button>
       </div>
       {botMode ? (
-        <BotPicker start={startBot} />
+        resumeBot ? (
+          <button className="primary" onClick={resumeBot}>
+            Resume bot game
+          </button>
+        ) : (
+          <BotPicker start={startBot} />
+        )
       ) : (
         <>
-          <h3>Opponent</h3>
+          <h3 className="opponent-heading">
+            Opponent
+            <StatsLink name={rival} className="link">
+              {rival}’s stats <ChevronRight size={15} />
+            </StatsLink>
+          </h3>
           <div className="choices friends">
             {others.map((p) => (
               <button
@@ -98,17 +123,23 @@ export function NewGame({
             {(Object.keys(modes) as Mode[]).map((m) => (
               <button key={m} aria-pressed={mode === m} onClick={() => time(m)}>
                 <span>
-                  {m === "3+2" ? <Zap size={21} fill="currentColor" /> : <Clock3 size={21} />}
+                  {m === "24h" ? (
+                    <CalendarDays size={21} />
+                  ) : m === "3+2" ? (
+                    <Zap size={21} fill="currentColor" />
+                  ) : (
+                    <Clock3 size={21} />
+                  )}
                   {m.replace("+", " + ")}
                 </span>
                 <small>
-                  {modes[m][0]} min + {modes[m][1]} sec
+                  {m === "24h" ? "per move" : modes[m][0] + " min + " + modes[m][1] + " sec"}
                 </small>
               </button>
             ))}
           </div>
           <button
-            disabled={busy || inGame}
+            disabled={busy}
             className="primary"
             onClick={() => send({ action: "challenge", opponent: rival, mode })}
           >
@@ -143,7 +174,7 @@ export function Invitation({ data, busy, send }: Actions) {
       try {
         await navigator.share({
           title: "Knight Club",
-          text: data.me + " challenged you to " + g.mode + " chess.",
+          text: data.me + " challenged you to " + formatMode(g.mode) + " chess.",
           url: link,
         });
         return;
@@ -158,10 +189,13 @@ export function Invitation({ data, busy, send }: Actions) {
       <div className="duel">
         <Avatar name={data.me} />
         <Swords />
-        <Avatar name={them} />
+        <StatsLink name={them}>
+          <Avatar name={them} />
+        </StatsLink>
       </div>
       <span className="format">
-        <Zap size={16} fill="currentColor" /> {g.mode.replace("+", " + ")} Blitz
+        {g.mode === "24h" ? <CalendarDays size={16} /> : <Zap size={16} fill="currentColor" />}{" "}
+        {formatMode(g.mode)}
       </span>
       <h1>
         {ready || sent ? (
@@ -175,11 +209,13 @@ export function Invitation({ data, busy, send }: Actions) {
         )}
       </h1>
       <p>
-        {ready
-          ? "The board opens when the challenger returns. Clocks start on White’s first move."
-          : sent
-            ? "Practice while you wait. Clocks start on White’s first move."
-            : "Accept to join the board. Clocks start on White’s first move."}
+        {g.mode === "24h"
+          ? "Play whenever you’re ready. After White opens, each player has 24 hours per move."
+          : ready
+            ? "The board opens when the challenger returns. Clocks start on White’s first move."
+            : sent
+              ? "Practice while you wait. Clocks start on White’s first move."
+              : "Accept to join the board. Clocks start on White’s first move."}
       </p>
       {!ready &&
         (sent ? (
@@ -218,6 +254,110 @@ export function Invitation({ data, busy, send }: Actions) {
   );
 }
 
+export function OngoingGames({
+  data,
+  busy,
+  offset,
+  open,
+  bot,
+}: {
+  data: ClubData;
+  busy: boolean;
+  offset: number;
+  open: (id?: string) => void;
+  bot?: BotMatch;
+}) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const games = openGames(data);
+  return (
+    <main className="archive">
+      <section className="card inset ongoing">
+        <div className="title">
+          <Layers />
+          <h1>Ongoing games</h1>
+        </div>
+        {!games.length && !bot && (
+          <p className="empty">No games in progress. Challenge a friend to get started.</p>
+        )}
+        {games.map((g) => {
+          const them = opponent(g, data.me);
+          const attention = actionPlayer(g) === data.me;
+          const color = runningClock(g);
+          const move = g.moves.at(-1);
+          const state =
+            g.status === "active"
+              ? attention
+                ? "Your move"
+                : them + " to move"
+              : g.status === "ready"
+                ? attention
+                  ? "Join game"
+                  : "Accepted"
+                : attention
+                  ? "Challenge"
+                  : "Waiting";
+          return (
+            <button
+              key={g.id}
+              disabled={busy}
+              className="game-row"
+              onClick={() => open(g.id)}
+              data-attention={attention || undefined}
+              aria-current={g.id === data.match?.id ? "true" : undefined}
+            >
+              <Avatar name={them} />
+              <span>
+                <strong>
+                  <PlayerName name={them} />
+                </strong>
+                <small>
+                  {g.mode} · {side(g, data.me) === "w" ? "White" : "Black"}
+                  {move &&
+                    " · " + Math.ceil(g.moves.length / 2) + (turn(g) === "w" ? "…" : ".") + move.san}
+                </small>
+              </span>
+              <span className="game-state">
+                <strong>{state}</strong>
+                <small>
+                  {color
+                    ? formatClock(remaining(g, color, now + offset)) + " left"
+                    : g.status === "active"
+                      ? "First move"
+                      : attention
+                        ? "Tap to open"
+                        : "View invite"}
+                </small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+          );
+        })}
+        {bot && (
+          <button disabled={busy} className="game-row" onClick={() => open(bot.id)}>
+            <BotAvatar name={bot.bot} />
+            <span>
+              {bot.bot}
+              <small>{bot.mode} · Practice</small>
+            </span>
+            <span className="game-state">
+              Resume<small>This tab</small>
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        )}
+        <button className="primary" onClick={() => open()} disabled={busy}>
+          <Plus size={21} />
+          New game
+        </button>
+      </section>
+    </main>
+  );
+}
+
 export function Leaderboard({ data }: { data: ClubData }) {
   const [mode, setMode] = useState("all");
   const [fastest, setFastest] = useState(false);
@@ -233,6 +373,7 @@ export function Leaderboard({ data }: { data: ClubData }) {
           <option value="all">All games</option>
           <option value="3+2">3 + 2</option>
           <option value="5+3">5 + 3</option>
+          <option value="24h">24h per move</option>
         </select>
         <select
           aria-label="Rank players by"
@@ -244,6 +385,7 @@ export function Leaderboard({ data }: { data: ClubData }) {
         </select>
       </div>
       <Standings data={{ ...data, history: games }} fastest={fastest} />
+      <BotStats data={data} />
       <Rivalries history={games} />
     </main>
   );
@@ -297,7 +439,7 @@ export function Standings({
           )}
         </div>
         {rows.map(({ name, wins, draws, losses, best }, i) => (
-          <div key={name} className="table-row">
+          <StatsLink key={name} name={name} className="table-row">
             <span>{i + 1}</span>
             <span className="identity">
               <Avatar name={name} />
@@ -313,7 +455,7 @@ export function Standings({
                 <span>{losses}</span>
               </>
             )}
-          </div>
+          </StatsLink>
         ))}
       </div>
     </section>
@@ -333,10 +475,10 @@ export function Rivalries({ history }: { history: Summary[] }) {
           const count = (player: Player | null) => games.filter((g) => g.winner === player).length;
           return (
             <div className="pair" key={p + q}>
-              <span className="identity">
+              <StatsLink name={p} className="identity">
                 <Avatar name={p} />
                 <PlayerName name={p} />
-              </span>
+              </StatsLink>
               <div>
                 <b>
                   {count(p)} – {count(q)}
@@ -345,10 +487,10 @@ export function Rivalries({ history }: { history: Summary[] }) {
                   {count(null)} {count(null) === 1 ? "draw" : "draws"}
                 </small>
               </div>
-              <span className="identity">
+              <StatsLink name={q} className="identity">
                 <PlayerName name={q} />
                 <Avatar name={q} />
-              </span>
+              </StatsLink>
             </div>
           );
         }),
@@ -362,6 +504,8 @@ function duration(g: Summary) {
 }
 function elapsed(g: Summary) {
   const secs = Math.floor(duration(g) / 1000);
+  if (secs >= 86400) return Math.floor(secs / 86400) + "d " + (Math.floor(secs / 3600) % 24) + "h";
+  if (secs >= 3600) return formatClock(secs * 1000);
   return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
 }
 export function GameHistory({ data, open }: { data: ClubData; open: (g: Summary) => void }) {
@@ -381,6 +525,7 @@ export function GameHistory({ data, open }: { data: ClubData; open: (g: Summary)
           <option value="all">All games</option>
           <option value="3+2">3 + 2</option>
           <option value="5+3">5 + 3</option>
+          <option value="24h">24h per move</option>
         </select>
         <select aria-label="Sort matches" onChange={(e) => change(e.target.value)} value={sort}>
           <option value="latest">Newest first</option>

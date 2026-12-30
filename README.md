@@ -1,6 +1,6 @@
 # Knight Club
 
-Knight Club is a mobile-friendly chess app for five friends. Play 3 + 2 or 5 + 3 blitz, share a challenge link, get a notification when it's your turn, and replay past games. The app uses Next.js, chess.js and Supabase and can run on Vercel.
+Knight Club is a mobile-friendly chess app for five friends. Play 3 + 2 or 5 + 3 blitz or take 24 hours per move, share a challenge link, get a notification when it's your turn, and replay past games. The app uses Next.js, chess.js and Supabase and can run on Vercel.
 
 ## Try the practice board
 
@@ -15,17 +15,17 @@ Open [the local app](http://127.0.0.1:3000). On a phone-sized screen, tap **Prac
 
 ## Playing
 
-Each player signs in with a four-digit code. The app remembers the device for 90 days. Tap your animal icon to sign out.
+Each player signs in with a four-digit code. The app remembers the device for 90 days. Tap your profile icon to sign out, open **View my stats**, or choose **Change avatar**. Pick one of the 25 icons and tap **Save avatar** to use it on every device.
 
-The opponent picker and avatar dots show who is around. **Online** (green) means the player has the app visible on at least one device. **Offline** (gray) means no visible session is connected. You can still challenge an offline player. **In game** (gold) means the player is in another live match.
+The opponent picker and avatar dots show who is around. **Online** (green) means the player has the app visible on at least one device. **Offline** (gray) means no visible session is connected. You can still challenge an offline player. **In game** (gold) means the player is in another blitz match. **Playing Nova**, for example, means the player has that bot board on screen.
 
 During a game, **At board** (green) means your opponent has this board on screen on at least one device. **Away** (gold) means they're elsewhere in the app. The live status disappears when Realtime is unavailable.
 
-1. Select a friend and choose **3 + 2** or **5 + 3**. Each player gets three or five minutes, with two or three seconds added after each legal move.
-2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Each player can have one pending or live game at a time. You can cancel a pending game.
-3. After acceptance, the board opens when the challenger has the app in the foreground. Either player can cancel without a result until White makes the first legal move. That move earns White the usual increment and starts Black’s clock. Match duration starts then, too. Clocks keep running if someone closes the app. The first game assigns colors at random. Subsequent games between the same players swap colors.
+1. Select a friend. **3 + 2** and **5 + 3** give each player three or five minutes, with two or three seconds added after each legal move. Choose **24h per move** for a daily game with no overall time limit.
+2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Tap **Games** to switch boards, return to a waiting invitation or start a **New game**. You can play multiple games at once, including against the same person. You can cancel a pending game.
+3. Daily games open on acceptance, even if the challenger is away. Blitz opens when the challenger returns to the invitation. Either player can cancel without a result until White makes the first legal move. That move starts Black’s clock. In daily games each reply gets a fresh 24 hours. In blitz White earns the usual increment. Match duration starts then, too. Clocks keep running if someone closes the app. The first game assigns colors at random. Subsequent games between the same players swap colors.
 4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
-5. **Leaderboard** shows all five players and all ten pairings. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
+5. **Leaderboard** shows all five players and all ten pairings. Tap a player for their wins, draws, losses and individual results against friends and bots. Each score is shown from that player’s perspective. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
 
 When you win against a friend or bot, a trophy, confetti and a short fanfare celebrate the result. The speaker button mutes the fanfare along with move sounds. With reduced motion enabled on your device, the trophy appears without animation or confetti. Replaying a game keeps the winner badge and skips the celebration.
 
@@ -52,7 +52,7 @@ Knight Club checks the move again after your opponent replies. If it’s legal, 
 
 Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium) or **Nova** (hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Clocks start on White’s first move, including when the bot plays White. Rematches swap colors.
 
-An active bot game stays in the current browser tab through a refresh. A friend’s invitation pauses it. Decline the invitation or finish the friend match and close the result to resume. You can replay the bot game on its result screen. Bot games stay out of club history, standings and push notifications.
+An active bot game stays in the current browser tab through a refresh. A friend’s invitation pauses it. Decline the invitation or finish the friend match and close the result to resume. You can replay the bot game on its result screen. Completed bot games appear in **Leaderboard → Against bots** and in each player’s stats. They do not affect friend rankings or send push notifications. The browser queues results until it can sync. The server replays submitted moves and records each result once, with the time it arrived. Earlier practice games that ended before tracking began have no saved record.
 
 The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a browser worker. The app checks moves and game outcomes with chess.js.
 
@@ -62,9 +62,9 @@ When push is configured, Knight Club requires notifications before you can start
 
 Alerts cover incoming challenges, acceptances, turns and quick chats. If the challenger plays White, the acceptance alert also announces the first move. Challenges and test notifications go through immediately.
 
-When you’re away, chat notifications show the sender’s name and the exact message. Tap one to return to the match. A visible Knight Club window on any device confirms incoming turns and chats so all your devices stay quiet. On Leaderboard and History, incoming chats appear briefly at the bottom. The server waits 1.8 seconds for confirmation before sending a push. If a few chats arrive during that window, only the latest goes out. Chat alerts are separate from turn alerts and leave your badge alone.
+When you’re away, chat notifications show the sender’s name and the exact message. Tap one to return to the match. A visible Knight Club window on any device confirms incoming turns and chats so all your devices stay quiet. Chats from another board appear briefly at the bottom with an **Open** button. The server waits 1.8 seconds for confirmation before sending a push. If a few chats arrive during that window, only the latest goes out. Chat alerts are separate from turn alerts and leave your badge alone.
 
-The bell and supported app icons show **1** when you need to respond or move. Your badge clears when the app syncs after you act or the game ends. An offline device may show an older badge until you reopen the app. The sound button controls board audio. To stop pushes on this device, choose **Turn off alerts** under the bell.
+The bell and supported app icons count games that need a response or move. **Games** shows all your boards and invitations with your turns first. Switching away from a live game leaves its clock running. An offline device may show an older badge until you reopen the app. The sound button controls board audio. To stop pushes on this device, choose **Turn off alerts** under the bell.
 
 On iPhone or iPad, open the site in Safari, use **Share → Add to Home Screen**, then launch the installed app, sign in and enable alerts there. In **Settings → Notifications → Knight Club**, allow notifications and badges. [Apple’s Web Push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) covers iOS and iPadOS 16.4 and later.
 
@@ -79,7 +79,7 @@ On Vercel the page and `/api/version` use `VERCEL_DEPLOYMENT_ID`. Elsewhere, set
 1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
 2. Copy [.env.example](.env.example) to `.env.local`. Set `DATABASE_URL` to the connection string for that login. For Supabase, use the transaction pooler on port 6543. The app verifies the pooler certificate using the public CA in [lib/ca.ts](lib/ca.ts).
 3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The names in [lib/chess.ts](lib/chess.ts) each need a corresponding server variable such as `KEAGAN_CODE`. The optional `KEAGAN_SURNAME` and corresponding surname variables for other players are returned only to signed-in players. The first names remain stable IDs for scores, sessions and notifications.
-4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Presence tracks each connected tab by player name and a random tab ID. Broadcast shares screen visibility, an expiry time and the creation time of any live board on screen. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
+4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Presence tracks each connected tab by player name and a random tab ID. Broadcast shares screen visibility, an expiry time and the creation time of a live friend board or the name of the bot on screen. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
 5. For push alerts, run `npx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and an HTTPS site URL for `VAPID_SUBJECT`. Restart the development server after changing variables.
 
 To deploy on Vercel, set the corresponding production environment variables in your Vercel project. Keep credentials, private keys and player codes out of source control.
@@ -99,6 +99,7 @@ The multiplayer tests require an isolated local database. They check that the co
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
 - `npm run test:alerts` checks required notification setup and recovery with simulated browser permissions.
 - `npm run test:browser` signs in all five players and checks challenges, simultaneous matches, clocks, takebacks, time gifts, quick chat, standings and history.
+- `npm run test:ongoing` checks avatar persistence, bot results and multiple concurrent games in the local development cluster. Use the local server with push disabled.
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:premove` checks queuing, cancellation, conditional captures, promotions and turn changes with simulated replies on desktop and mobile.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery for challenges, turns and quick chats. It simulates app badge calls and foreground, hidden and closed app states. This test requires Google Chrome.

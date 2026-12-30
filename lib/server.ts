@@ -10,11 +10,15 @@ import {
   opponent,
   incomingChat,
   actionPlayer,
+  gamePriority,
   turnSerial,
   turn,
 } from "./chess";
 import { challenge, ClubError, expire, play } from "./rules";
 import { supabaseCA } from "./ca";
+import { isAvatar, type AvatarCommand } from "./avatars";
+import type { BotReport, BotResult } from "./bots";
+import { scoreBotGame } from "./botResults";
 
 let connection: ReturnType<typeof postgres> | undefined;
 export function database() {
@@ -114,11 +118,15 @@ export function noticeFor(game: Match, action: Command["action"], sender?: Playe
       ...base,
       isTurn: false,
       title: other + " challenged you",
-      body: game.mode + " blitz · Tap to join the game.",
+      body: (game.mode === "24h" ? "24h per move" : game.mode + " blitz") + " · Tap to join the game.",
       expires: game.created + 1800000,
     };
   }
-  if (action === "accept" && game.status === "ready") {
+  if (
+    action === "accept" &&
+    (game.status === "ready" ||
+      (game.mode === "24h" && game.status === "active" && target === game.creator))
+  ) {
     // Combine acceptance and the first turn when the challenger plays White.
     return {
       ...base,
@@ -160,7 +168,15 @@ export function noticeFor(game: Match, action: Command["action"], sender?: Playe
 
 type ChatReceipt = { action: "seen-chat"; id: string; at: number };
 
-export async function club(me: Player, cmd?: Command | ChatReceipt) {
+export async function recordBotGame(me: Player, report: BotReport) {
+  const result = scoreBotGame(me, report, Date.now());
+  const sql = database();
+  const saved = await sql`insert into knight_club.bot_results (player, id, result)
+    values (${me}, ${result.id}, ${sql.json(result)}) on conflict (player,id) do nothing returning id`;
+  return saved.length > 0;
+}
+
+export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarCommand) {
   const db = database();
   let changed = false;
   const data = await db.begin(async (sql) => {
@@ -171,31 +187,42 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
       { game: Match }[]
     >`select game from knight_club.matches where status <> 'finished'`;
     const now = Date.now();
-    let match: Match | null = null;
+    const mine = new Map<string, Match>();
     let review: Match | undefined;
     for (const { game } of open) {
       if (expire(game, now)) {
         changed = true;
         await sql`update knight_club.matches set game=${sql.json(game)} where id=${game.id}`;
-      } else if ([game.w, game.b].includes(me)) match = game;
+      } else if ([game.w, game.b].includes(me)) mine.set(game.id, game);
     }
-    if (cmd?.action === "challenge") {
+    // Resolve writes exclusively by ID, even if several boards have the same opponent.
+    let match = cmd && "id" in cmd ? (mine.get(cmd.id) ?? null) : null;
+    if (cmd?.action === "avatar") {
+      if (!isAvatar(cmd.avatar)) throw new ClubError("Choose an available avatar.");
+      await sql`insert into knight_club.avatars (player, avatar) values (${me}, ${cmd.avatar})
+        on conflict (player) do update set avatar=excluded.avatar`;
+      changed = true;
+    } else if (cmd?.action === "challenge") {
       if (
-        match ||
-        open.some(({ game: g }) => g.status !== "finished" && [g.w, g.b].includes(cmd.opponent))
-      ) {
-        throw new ClubError("A player is already in a match. Try again later.", 409);
-      }
+        [...mine.values()].some(
+          (g) =>
+            (g.status === "waiting" || g.status === "ready") &&
+            g.mode === cmd.mode &&
+            opponent(g, me) === cmd.opponent,
+        )
+      )
+        throw new ClubError("This challenge is already in Games.", 409);
       const [last] = await sql`select game->>'w' as white from knight_club.matches
-        where status='finished' and game->>'w' in (${me},${cmd.opponent}) and game->>'b' in (${me},${cmd.opponent})
-        order by ended desc limit 1`;
+        where game->>'w' in (${me},${cmd.opponent}) and game->>'b' in (${me},${cmd.opponent})
+        order by (game->>'created')::bigint desc limit 1`;
       match = challenge(me, cmd.opponent, cmd.mode, now, last ? last.white !== me : undefined);
       await sql`insert into knight_club.matches (id,game) values (${match.id},${sql.json(match)})`;
+      mine.set(match.id, match);
       changed = true;
     } else if (cmd?.action === "seen-chat") {
       // Share the move transaction lock so a concurrent move cannot overwrite
       // a receipt. Only the recipient can silence this exact chat, on any device.
-      if (match && match.id === cmd.id) {
+      if (match) {
         const message = incomingChat(match, me);
         if (message && !message.seen && message.at === cmd.at) {
           message.seen = true;
@@ -209,10 +236,16 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
       review = row.game;
     } else if (cmd) {
       if (!match) {
-        if (!open.some((r) => r.game.status === "finished" && r.game.id === cmd.id))
+        if (
+          !open.some(
+            ({ game }) =>
+              game.status === "finished" && game.id === cmd.id && [game.w, game.b].includes(me),
+          )
+        )
           throw new ClubError("This challenge has ended.", 409);
       } else {
         match = play(match, me, cmd, now);
+        if (!match || match.status === "finished") mine.delete(cmd.id);
         changed = true;
         if (match) {
           await sql`update knight_club.matches set game=${sql.json(match)} where id=${match.id}`;
@@ -222,22 +255,38 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
         }
       }
     }
-    const history = await sql<Summary[]>`
+    const matches = [...mine.values()].sort(gamePriority(me));
+    const [icons, practice, history] = await Promise.all([
+      sql<{ player: Player; avatar: string }[]>`select player, avatar from knight_club.avatars`,
+      sql<{ result: BotResult }[]>`select result from knight_club.bot_results`,
+      sql<Summary[]>`
       select id, game->>'w' as w, game->>'b' as b, game->>'mode' as mode, game->>'winner' as winner,
       game->>'reason' as reason, (game->>'started')::float8 as started, ended::float8 as ended,
-      jsonb_array_length(game->'moves') as plies from knight_club.matches where status='finished' order by ended desc`;
+      jsonb_array_length(game->'moves') as plies from knight_club.matches where status='finished' order by ended desc`,
+    ]);
     return {
       me,
       // First names are stable IDs in sessions, past games and subscriptions.
       surnames: Object.fromEntries(
         players.map((p) => [p, process.env[p.toUpperCase() + "_SURNAME"]?.trim()]),
       ),
-      match,
-      // Other players can see who is busy without seeing the board.
-      playingElsewhere: open.flatMap(({ game }) =>
-        game.status === "active" && game.id !== match?.id ? [game.w, game.b] : [],
+      avatars: Object.fromEntries(
+        icons.filter((row) => isAvatar(row.avatar)).map((row) => [row.player, row.avatar]),
       ),
+      matches,
+      match: cmd && "id" in cmd ? match : (match ?? matches[0] ?? null),
+      // A daily game doesn't occupy either player for the entire day.
+      playingElsewhere: [
+        ...new Set(
+          open.flatMap(({ game }) =>
+            game.status === "active" && game.mode !== "24h" && !mine.has(game.id)
+              ? [game.w, game.b]
+              : [],
+          ),
+        ),
+      ],
       history: Array.from(history),
+      botResults: practice.map((row) => row.result),
       now,
       review,
       pushKey: process.env.VAPID_PUBLIC_KEY,
@@ -245,6 +294,8 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
     } satisfies ClubData;
   });
   const notice =
-    cmd && cmd.action !== "seen-chat" && data.match ? noticeFor(data.match, cmd.action, me) : undefined;
+    cmd && cmd.action !== "seen-chat" && cmd.action !== "avatar" && data.match
+      ? noticeFor(data.match, cmd.action, me)
+      : undefined;
   return { data, notice, changed };
 }

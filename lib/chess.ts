@@ -1,9 +1,22 @@
 import { Chess, type Color, type Square } from "chess.js";
+import type { AvatarId } from "./avatars";
+import type { Bot, BotResult } from "./bots";
 
 export const players = ["David", "Carlos", "Jason", "Brian", "Keagan"] as const;
 export type Player = (typeof players)[number];
-export const modes = { "3+2": [3, 2], "5+3": [5, 3] } as const;
+export const modes = { "3+2": [3, 2], "5+3": [5, 3], "24h": [24 * 60, 0] } as const;
 export type Mode = keyof typeof modes;
+export const dailyMs = modes["24h"][0] * 60000;
+export const formatMode = (mode: Mode) =>
+  mode === "24h" ? "24h per move" : mode.replace("+", " + ") + " Blitz";
+export function formatClock(ms: number) {
+  if (ms < 10000)
+    return "0:" + String(Math.floor(ms / 1000)).padStart(2, "0") + "." + (Math.floor(ms / 100) % 10);
+  const s = Math.ceil(ms / 1000);
+  if (s >= 3600)
+    return Math.floor(s / 3600) + "h " + String(Math.floor(s / 60) % 60).padStart(2, "0") + "m";
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
 export type Step = { from: Square; to: Square; promotion?: string };
 export type Ply = Step & { san: string };
 export const quickChats = [
@@ -66,15 +79,19 @@ export type Command =
   | { action: "request-takeback"; id: string; ply: number }
   | { action: TakebackReply; id: string; requestId: string }
   | { action: "move"; id: string; ply: number; step: Step };
-// A visible tab reports the creation time of the live board on screen, or null
-// elsewhere in the app. Older tabs only report the player.
-export type PlayerSession = { player: Player; board?: number | null };
+// A visible tab reports the board creation time, the bot name or null when away.
+// Older tabs only report the player.
+export type PlayerSession = { player: Player; board?: number | Bot | null };
 export type ClubData = {
   me: Player;
   surnames?: Partial<Record<Player, string>>;
+  avatars?: Partial<Record<Player, AvatarId>>;
+  // The open board is local to this tab. All of the player's games sync together.
   match: Match | null;
+  matches?: Match[];
   playingElsewhere: Player[];
   history: Summary[];
+  botResults?: BotResult[];
   now: number;
   review?: Match;
   pushKey?: string;
@@ -92,12 +109,26 @@ export const turn = (g: Pick<Match, "moves">): Color => (g.moves.length % 2 ? "b
 // old move's command or notification acknowledgement, even on the same square.
 export const turnSerial = (g: Pick<Match, "moves" | "rewinds">) =>
   g.moves.length + 2 * (g.rewinds ?? 0);
-// Each player has at most one open game. Its current action determines the badge.
+export function openGames(data: ClubData) {
+  return data.matches ?? (data.match ? [data.match] : []);
+}
+
 export function actionPlayer(game: Match): Player | null {
   if (game.status === "waiting") return opponent(game, game.creator);
   if (game.status === "ready") return game.creator;
   if (game.status === "active") return game[turn(game)];
   return null;
+}
+
+export function gamePriority(me: Player) {
+  function deadline(g: Match) {
+    const color = runningClock(g);
+    return color ? g.since + g.clock[color] : Infinity;
+  }
+  return (a: Match, b: Match) =>
+    Number(actionPlayer(b) === me) - Number(actionPlayer(a) === me) ||
+    deadline(a) - deadline(b) ||
+    b.created - a.created;
 }
 
 type ClockState = Pick<Match, "status" | "moves" | "clock" | "since"> & { mode: Mode | "Untimed" };

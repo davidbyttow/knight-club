@@ -1,17 +1,39 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Bell, ChessKnight, History, LogIn, Swords, Trophy, Volume2, VolumeX, X } from "lucide-react";
+import {
+  Bell,
+  ChessKnight,
+  History,
+  Layers,
+  LogIn,
+  Swords,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { Board, Tools } from "./Board";
 import { enableAudio, soundMove } from "./sounds";
 import { Avatar, Presence } from "./Art";
-import { chatDisplayMs, gameOver, opponent, replay, turn, turnSerial, type Step } from "../lib/chess";
+import {
+  chatDisplayMs,
+  gameOver,
+  openGames,
+  opponent,
+  replay,
+  turn,
+  turnSerial,
+  type Step,
+  type Player,
+} from "../lib/chess";
 import { useClub } from "./useClub";
 import { useBotGame } from "./useBotGame";
 import { Access } from "./Access";
 import { AppUpdate } from "./AppUpdate";
-import { GameHistory, Invitation, NewGame, Leaderboard, Standings } from "./Lobby";
+import { GameHistory, Invitation, NewGame, Leaderboard, OngoingGames, Standings } from "./Lobby";
 import { Game, useRecent } from "./Game";
+import { PlayerStats } from "./Stats";
 import { Settings, useAlerts } from "./Notifications";
 
 function Practice({ sound }: { sound: boolean }) {
@@ -68,20 +90,29 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
     refresh,
     result,
     setResult,
+    selectGame,
     timeOffset,
     online,
     reportBoard,
   } = useClub(remembered, sound);
-  const [tab, go] = useState<"Play" | "Leaderboard" | "History">("Play");
+  const [tab, go] = useState<"Play" | "Games" | "Leaderboard" | "History">("Play");
   const [review, reviewing] = useState(false);
   const [guestPractice, practice] = useState(false);
   const [botMode, setBotMode] = useState(false);
-  const [modal, show] = useState<"profile" | "alerts">();
+  const [modal, show] = useState<"profile" | "alerts" | { name: Player; botsOnly: boolean }>();
   const alerts = useAlerts(data);
-  const showChat = useRecent(tab !== "Play" ? alerts.chat?.at : undefined, timeOffset, chatDisplayMs);
   const match = data?.match;
+  const showChat = useRecent(
+    tab !== "Play" || alerts.chatGame?.id !== match?.id ? alerts.chat?.at : undefined,
+    timeOffset,
+    chatDisplayMs,
+  );
   const live = match?.status === "active";
-  const computer = useBotGame(data?.me, !!match || !!result, sound);
+  const [parkBot, setParkBot] = useState(false);
+  const computer = useBotGame(data?.me, !!match || !!result || parkBot, sound, refresh);
+  const botGame = computer.local?.status === "active" ? computer.local : undefined;
+  const games = data ? openGames(data) : [];
+  const total = games.length + Number(!!botGame);
   const humanGame = live ? match : result;
   const game = humanGame ?? computer.game;
   const needsAlerts =
@@ -90,8 +121,10 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
   const myTurn = !!toMove && toMove === data?.me;
   useEffect(() => {
     const status = myTurn ? "Your move" : toMove && toMove + " to move";
-    document.title = status ? status + " · Knight Club" : "Knight Club";
-  }, [myTurn, toMove]);
+    document.title =
+      (alerts.count > 1 ? "(" + alerts.count + ") " : "") +
+      (status ? status + " · Knight Club" : "Knight Club");
+  }, [myTurn, toMove, alerts.count]);
   useEffect(() => {
     toggle(localStorage.getItem("sound") !== "off");
     function open(event: MessageEvent) {
@@ -100,6 +133,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
         refresh();
         return;
       }
+      if (event.data?.type !== "open-game") return;
+      if (event.data.id) history.replaceState(null, "", "/?match=" + encodeURIComponent(event.data.id));
       go("Play");
       show(undefined);
       refresh();
@@ -134,11 +169,23 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
     go(page);
     window.scrollTo(0, 0);
   };
+  function openGame(id?: string) {
+    if (busy) return;
+    reviewing(false);
+    if (computer.local?.status === "finished") computer.close();
+    setParkBot(!!botGame && id !== botGame.id);
+    if (!id) setBotMode(false);
+    selectGame(id);
+    navigate("Play");
+    show(undefined);
+  }
   const icon = sound ? <Volume2 /> : <VolumeX />;
   return (
     <Presence
       value={{
         surnames: data?.surnames,
+        avatars: data?.avatars,
+        stats: (name, botsOnly) => show({ name, botsOnly }),
         online: offline ? undefined : online,
         playingElsewhere: offline ? undefined : data?.playingElsewhere,
       }}
@@ -157,8 +204,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
           </button>
           {data && (
             <nav>
-              {(["Play", "Leaderboard", "History"] as const).map((name, i) => {
-                const Icon = [Swords, Trophy, History][i];
+              {(["Play", "Games", "Leaderboard", "History"] as const).map((name, i) => {
+                const Icon = [Swords, Layers, Trophy, History][i];
                 return (
                   <button
                     key={name}
@@ -172,6 +219,15 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                         ? "Your move"
                         : "Resume"
                       : name}
+                    {name === "Games" && total > 0 && (
+                      <span
+                        className="games-count"
+                        aria-hidden
+                        data-attention={alerts.count > 0 || undefined}
+                      >
+                        {total}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -217,7 +273,7 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                   onClick={() => show("alerts")}
                 >
                   <Bell />
-                  {alerts.attention && <span className="bell-count">1</span>}
+                  {alerts.attention && <span className="bell-count">{alerts.count}</span>}
                 </button>
                 <button className="profile-btn" aria-label="Profile" onClick={() => show("profile")}>
                   <Avatar name={data.me} />
@@ -242,6 +298,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
             }}
           />
         </main>
+      ) : tab === "Games" ? (
+        <OngoingGames data={data} busy={busy} offset={timeOffset} open={openGame} bot={botGame} />
       ) : tab === "Leaderboard" ? (
         <Leaderboard data={data} />
       ) : tab === "History" ? (
@@ -307,7 +365,11 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
             ) : (
               <NewGame
                 {...actions}
-                startBot={computer.start}
+                startBot={(...args) => {
+                  setParkBot(false);
+                  computer.start(...args);
+                }}
+                resumeBot={botGame && (() => openGame(botGame.id))}
                 botMode={botMode}
                 setBotMode={setBotMode}
               />
@@ -321,13 +383,23 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
           key={data.me}
           version={version}
           blocked={
-            !!match || !!game || !!modal || needsAlerts || busy || alerts.busy || offline || !!error
+            (!!match && (match.mode !== "24h" || tab === "Play")) ||
+            (!!game && (game.mode !== "24h" || tab === "Play")) ||
+            !!modal ||
+            needsAlerts ||
+            busy ||
+            alerts.busy ||
+            offline ||
+            !!error
           }
         />
       )}
-      {showChat && data && match && !error && !offline && (
+      {showChat && data && alerts.chatGame && !error && !offline && (
         <div role="status" className="toast">
-          <strong>{opponent(match, data.me)}</strong> {alerts.chat?.text}
+          <strong>{opponent(alerts.chatGame, data.me)}</strong> {alerts.chat?.text}
+          <button className="link" onClick={() => openGame(alerts.chatGame?.id)}>
+            Open
+          </button>
         </div>
       )}
       {data && (error || offline) && (
@@ -345,28 +417,36 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
           </button>
         </div>
       )}
-      {data && (modal || needsAlerts) && (
-        <Settings
-          required={needsAlerts}
-          alerts={alerts}
-          viewGame={() => {
-            setResult(undefined);
-            navigate("Play");
-            show(undefined);
-          }}
-          data={data}
-          profile={modal === "profile"}
-          close={() => show(undefined)}
-          logout={async (sub) => {
-            const ok = await sync({ action: "logout", sub });
-            if (ok) {
-              practice(false);
-              navigate("Play");
-              reviewing(false);
-            }
-            return ok;
-          }}
-        />
+      {data && typeof modal === "object" ? (
+        <PlayerStats key={modal.name} data={data} {...modal} close={() => show(undefined)} />
+      ) : (
+        data &&
+        (modal || needsAlerts) && (
+          <Settings
+            required={needsAlerts}
+            alerts={alerts}
+            viewGame={() => {
+              if (alerts.count === 1) openGame(alerts.attention?.id);
+              else navigate("Games");
+              show(undefined);
+            }}
+            saveAvatar={(avatar) => sync({ action: "avatar", avatar })}
+            saving={busy}
+            data={data}
+            profile={modal === "profile"}
+            close={() => show(undefined)}
+            logout={async (sub) => {
+              const ok = await sync({ action: "logout", sub });
+              if (ok) {
+                practice(false);
+                setParkBot(false);
+                navigate("Play");
+                reviewing(false);
+              }
+              return ok;
+            }}
+          />
+        )
       )}
     </Presence>
   );

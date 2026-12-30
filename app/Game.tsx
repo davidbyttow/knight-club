@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  CalendarDays,
   Flag,
   Handshake,
   History,
@@ -33,15 +34,17 @@ import {
   replay,
   opposite,
   runningClock,
+  formatClock,
+  formatMode,
 } from "../lib/chess";
 import { legalPremove } from "../lib/premove";
 import { Piece } from "./Piece";
-import { Avatar, PlayerName, usePlayerStatus } from "./Art";
+import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
 import { Board, Tools } from "./Board";
 import { enableAudio, prepareVictory, soundMove } from "./sounds";
 import { Victory } from "./Victory";
 import { Modal } from "./Notifications";
-import { difficulty, isBot, type BotMatch } from "../lib/bots";
+import { difficulty, isBot, type BotMatch, type Bot } from "../lib/bots";
 import { BotAvatar } from "./Bots";
 
 // Use the server timestamp so a refresh doesn't replay old messages or gifts.
@@ -91,12 +94,6 @@ function QuickChats({ send }: { send: (action: QuickAction) => void }) {
   );
 }
 
-function clock(ms: number) {
-  const s = Math.ceil(ms / 1000);
-  if (ms < 10000)
-    return "0:" + String(Math.floor(ms / 1000)).padStart(2, "0") + "." + (Math.floor(ms / 100) % 10);
-  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-}
 const pieceValue: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 function Material({ board, color }: { board: Chess; color: Color }) {
   const { pieces, lead } = useMemo(() => {
@@ -161,9 +158,21 @@ function Seat({
   return (
     <div className="seat">
       <span className="identity">
-        {robot ? <BotAvatar name={name} /> : <Avatar name={name} boardCreated={boardCreated} />}
+        {robot ? (
+          <BotAvatar name={name} />
+        ) : (
+          <StatsLink name={name}>
+            <Avatar name={name} boardCreated={boardCreated} />
+          </StatsLink>
+        )}
         <span>
-          {robot ? name : <PlayerName name={name} />}{" "}
+          {robot ? (
+            name
+          ) : (
+            <StatsLink name={name}>
+              <PlayerName name={name} />
+            </StatsLink>
+          )}{" "}
           {active ? (
             <small className={me === name ? "turn-badge mine" : "turn-badge"}>
               {me === name ? "Your move" : robot ? "Thinking…" : "To move"}
@@ -210,7 +219,7 @@ function Seat({
           )}
           <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
             <Clock3 size={20} />
-            {clock(left)}
+            {formatClock(left)}
           </span>
         </div>
       )}
@@ -249,7 +258,7 @@ export function Game({
   close: () => void;
   review: boolean;
   covered: boolean;
-  reportBoard: (created: number | null) => void;
+  reportBoard: (created: number | Bot | null) => void;
 }) {
   const [flipped, flip] = useState(game.b === me);
   const [confirm, ask] = useState<"resign" | "draw">();
@@ -260,11 +269,11 @@ export function Game({
   const finished = game.status === "finished";
   const bot = "bot" in game ? game.bot : undefined;
   // The board is visible before White moves. Its creation time stays stable across that move.
-  const created = "created" in game ? game.created : undefined;
+  const created = "created" in game ? game.created : game.bot;
   const rival = game.w === me ? game.b : game.w;
   const boardArea = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (finished || covered || !boardArea.current || created === undefined) return;
+    if (finished || covered || !boardArea.current) return;
     // Observe the stable board area. The squares remount after each move.
     const observer = new IntersectionObserver(
       ([entry]) => reportBoard(entry.intersectionRatio >= 0.2 ? created : null),
@@ -449,15 +458,13 @@ export function Game({
               <Trophy className="gold-icon" />
             ) : bot ? (
               <Robot />
+            ) : game.mode === "24h" ? (
+              <CalendarDays className="gold-icon" />
             ) : (
               <Zap className="gold-icon" fill="currentColor" />
             )}
             <h1>
-              {finished
-                ? result
-                : game.mode === "Untimed"
-                  ? "Bot practice"
-                  : game.mode.replace("+", " + ") + " Blitz"}
+              {finished ? result : game.mode === "Untimed" ? "Bot practice" : formatMode(game.mode)}
             </h1>
             {quick && <QuickChats send={quick} />}
             <Tools flip={() => flip(!flipped)} />
@@ -477,7 +484,9 @@ export function Game({
                   <X size={16} />
                 </button>
               ) : finished ? (
-                game.reason + " · " + (bot ? "Bot practice" : game.mode + " blitz")
+                game.reason +
+                " · " +
+                (bot || game.mode === "Untimed" ? "Bot practice" : formatMode(game.mode))
               ) : (
                 (mine ? "Your move" : bot ? bot + " is thinking…" : rival + " to move") +
                 (liveBoard.isCheck() ? " · Check" : "")

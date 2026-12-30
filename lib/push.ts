@@ -72,7 +72,14 @@ export async function notify(notice?: Notice) {
       .catch(() => console.error("Realtime unavailable"));
   await Promise.all([signal, notice && sendPush(notice)]);
 }
-type Payload = { id?: string; title: string; body: string; test?: boolean; chatAt?: number };
+type Payload = {
+  id?: string;
+  title: string;
+  body: string;
+  test?: boolean;
+  chatAt?: number;
+  badge?: number;
+};
 
 async function deliver(sub: PushSubscription, message: Payload, ttl: number) {
   if (!validSubscription(sub)) throw new ClubError("Invalid subscription.");
@@ -141,6 +148,13 @@ async function sendPush(n: Notice) {
     order by d.updated desc limit 12`;
   const game = rows[0]?.game;
   if (!game || !pendingNotice(n, game, rows[0].seen_ply)) return;
+  const badge =
+    n.chatAt === undefined
+      ? (
+          await sql<{ game: Match }[]>`select game from knight_club.matches
+        where status <> 'finished' and ${n.target} in (game->>'w',game->>'b')`
+        ).filter((row) => actionPlayer(row.game) === n.target).length
+      : undefined;
   const deadline =
     n.chatAt !== undefined && game.moves.length
       ? Math.min(n.expires, game.since + game.clock[turn(game)])
@@ -149,7 +163,7 @@ async function sendPush(n: Notice) {
   if (ttl < 0) return;
   await Promise.allSettled(
     rows.map(({ subscription }) =>
-      deliver(subscription, { id: n.id, title: n.title, body: n.body, chatAt: n.chatAt }, ttl),
+      deliver(subscription, { id: n.id, title: n.title, body: n.body, chatAt: n.chatAt, badge }, ttl),
     ),
   );
 }

@@ -1,5 +1,13 @@
 import { type NextRequest, NextResponse, after } from "next/server";
-import { authenticate, session, cookie, sessionToken, lifetime, club } from "../../../lib/server";
+import {
+  authenticate,
+  session,
+  cookie,
+  sessionToken,
+  lifetime,
+  club,
+  recordBotGame,
+} from "../../../lib/server";
 import { acknowledgeTurn, device, notify, testDevice } from "../../../lib/push";
 import { ClubError } from "../../../lib/rules";
 
@@ -43,6 +51,10 @@ async function handle(req: NextRequest) {
       }
     }
     if (!me) throw new ClubError("Enter your access code.", 401);
+    if (body?.action === "bot-result") {
+      if (await recordBotGame(me, body)) after(() => notify());
+      return json({ ok: true });
+    }
     if (body?.action === "seen-turn") {
       await acknowledgeTurn(me, body.id, body.ply);
       return json({ ok: true });

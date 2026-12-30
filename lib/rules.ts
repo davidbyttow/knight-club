@@ -18,6 +18,7 @@ import {
   gameOver,
   replay,
   modes,
+  dailyMs,
   players,
 } from "./chess";
 
@@ -37,7 +38,12 @@ export function challenge(
   now: number,
   white = randomInt(2) === 0,
 ): Match {
-  if (!players.includes(opponent) || opponent === creator || !Object.hasOwn(modes, mode)) {
+  if (
+    !players.includes(opponent) ||
+    opponent === creator ||
+    typeof mode !== "string" ||
+    !Object.hasOwn(modes, mode)
+  ) {
     throw new ClubError("Pick a player and time control.");
   }
   const time = modes[mode][0] * 60000;
@@ -96,7 +102,8 @@ export function play(
   if (cmd.id !== g.id || (me !== g.w && me !== g.b)) throw new ClubError("Match unavailable.", 404);
   if (expire(g, now)) return g;
   if (g.status === "waiting" && cmd.action === "accept" && me !== g.creator) {
-    g.status = "ready";
+    // Daily opponents need never be online together.
+    g.status = g.mode === "24h" ? "active" : "ready";
     return g;
   }
   if (g.status === "ready" && cmd.action === "start" && me === g.creator) {
@@ -183,7 +190,8 @@ export function play(
     } catch {
       throw new ClubError("That move isn't legal.");
     }
-    g.clock[c] = remaining(g, c, now) + modes[g.mode][1] * 1000;
+    // Refill the mover for their next turn. Gifts to the other side still apply.
+    g.clock[c] = g.mode === "24h" ? dailyMs : remaining(g, c, now) + modes[g.mode][1] * 1000;
     if (!g.moves.length) g.started = now;
     g.since = now;
     g.moves.push({ from: move.from, to: move.to, promotion: move.promotion, san: move.san });

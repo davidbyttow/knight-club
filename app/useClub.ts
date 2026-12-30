@@ -7,10 +7,12 @@ import {
   type PlayerSession,
   type QuickAction,
   players,
+  openGames,
   remaining,
   runningClock,
 } from "../lib/chess";
 import { soundMove } from "./sounds";
+import type { AvatarCommand } from "../lib/avatars";
 
 export class RequestError extends Error {
   constructor(
@@ -51,10 +53,21 @@ export function useClub(remembered: boolean, sound: boolean) {
   const audible = useRef(sound);
   audible.current = sound;
 
+  const selectGame = useCallback((id?: string) => {
+    const snapshot = current.current;
+    if (!snapshot || writing.current) return;
+    const matches = openGames(snapshot);
+    const match = matches.find((g) => g.id === id) ?? null;
+    current.current = { ...snapshot, matches, match };
+    setResult(undefined);
+    setData(current.current);
+  }, []);
+
   const sync = useCallback(
     async (
       cmd?:
         | Command
+        | AvatarCommand
         | { action: "login"; code: string }
         | { action: "logout"; sub?: PushSubscription | null },
     ) => {
@@ -79,16 +92,42 @@ export function useClub(remembered: boolean, sound: boolean) {
           setResult(undefined);
           return true;
         }
-        const prev = current.current?.match;
+        const previous = current.current;
+        const prev = previous?.match;
+        const linked = new URL(location.href).searchParams.get("match");
+        const games = openGames(next);
+        next.matches = games;
+        // The server knows which game a command changed. Only this tab knows
+        // which board the user is viewing when a background refresh completes.
+        const selected = prev && games.find((g) => g.id === prev.id);
+        if (cmd?.action === "review") next.match = null;
+        else if (cmd?.action !== "challenge" && previous) {
+          next.match = selected ?? null;
+          // A single replacement can arrive between polls (cancel + reinvite).
+          // Never redirect people to a different existing board after a finish.
+          if (
+            !selected &&
+            games.length === 1 &&
+            !openGames(previous).some((g) => g.id === games[0].id) &&
+            !next.history.some((g) => g.id === prev?.id)
+          )
+            next.match = games[0];
+        }
+        if (linked) {
+          const target = games.find((g) => g.id === linked);
+          if (target) next.match = target;
+          else setError("That invitation is no longer available for this player.");
+          history.replaceState(null, "", "/");
+        }
         let updated = next.match;
-        const finished = prev && !next.match && next.history.some((g) => g.id === prev.id);
+        const lost = prev && !selected && !next.match && cmd?.action !== "review";
+        const finished = lost && next.history.some((g) => g.id === prev.id);
         if (finished) {
           const end = await request({ action: "review", id: prev.id });
-          if (token !== sequence.current) return;
+          if (token !== sequence.current || current.current?.match?.id !== prev.id) return;
           updated = end.review ?? null;
           setResult(end.review);
-        } else if (prev && !next.match && cmd?.action !== "cancel")
-          setError("The challenge was canceled.");
+        } else if (lost && cmd?.action !== "cancel") setError("The challenge was canceled.");
         if (next.review) setResult(next.review);
         if (next.match && prev?.id !== next.match.id) setResult(undefined);
         // The local move already sounded at drop time. Play one sound for a new
@@ -101,12 +140,6 @@ export function useClub(remembered: boolean, sound: boolean) {
           cmd?.action !== "move"
         )
           soundMove(updated.moves.at(-1)!.san.includes("x"));
-        const linked = new URL(location.href).searchParams.get("match");
-        if (linked) {
-          if (linked !== next.match?.id && !finished)
-            setError("That invitation is no longer available for this player.");
-          history.replaceState(null, "", "/");
-        }
         offset(next.now - (started + Date.now()) / 2);
         current.current = next;
         setData(next);
@@ -130,8 +163,7 @@ export function useClub(remembered: boolean, sound: boolean) {
         } else reading.current = false;
         if (queued.current && !writing.current && !reading.current) {
           queued.current = false;
-          if (current.current && (!document.hidden || current.current.match?.status === "active"))
-            void sync();
+          if (current.current && (!document.hidden || openGames(current.current).length)) void sync();
         }
       }
     },
@@ -155,7 +187,7 @@ export function useClub(remembered: boolean, sound: boolean) {
   );
   const refresh = useCallback(() => {
     // A background tab still needs the new turn for its title.
-    if (!document.hidden || current.current?.match?.status === "active") void sync();
+    if (!document.hidden || (current.current && openGames(current.current).length)) void sync();
   }, [sync]);
   useEffect(() => {
     if (remembered) void sync();
@@ -176,25 +208,30 @@ export function useClub(remembered: boolean, sound: boolean) {
     };
   }, [me, refresh, !!match, connected]);
   useEffect(() => {
-    if (!match) return;
+    if (!data) return;
     const start = () => {
-      if (!document.hidden && match.status === "ready" && me === match.creator)
+      if (!document.hidden && match?.status === "ready" && me === match.creator)
         void sync({ action: "start", id: match.id });
     };
     start();
     document.addEventListener("visibilitychange", start);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const color = runningClock(match);
-    if (color) timer = setTimeout(refresh, remaining(match, color, Date.now() + timeOffset) + 150);
+    const now = Date.now() + timeOffset;
+    const earliest = openGames(data).reduce((left, g) => {
+      const color = runningClock(g);
+      return color ? Math.min(left, remaining(g, color, now)) : left;
+    }, Infinity);
+    if (Number.isFinite(earliest)) timer = setTimeout(refresh, earliest + 150);
     return () => {
       document.removeEventListener("visibilitychange", start);
       clearTimeout(timer);
     };
-  }, [match, me, sync, refresh, timeOffset]);
+  }, [data, match, me, sync, refresh, timeOffset]);
   return {
     data,
     result,
     setResult,
+    selectGame,
     sync,
     sendQuick,
     refresh,
@@ -215,7 +252,8 @@ export function useClub(remembered: boolean, sound: boolean) {
 const renewMs = 8000;
 const expireMs = 20000;
 type Connection = { player: Player; tab?: string; until?: number };
-type View = { board: number | null; until: number };
+type BoardView = NonNullable<PlayerSession["board"]> | null;
+type View = { board: BoardView; until: number };
 
 function useRealtime(
   me: Player | undefined,
@@ -226,9 +264,9 @@ function useRealtime(
   const serverTime = useEffectEvent(() => Date.now() + timeOffset);
   const [connected, setConnected] = useState(false);
   const [online, setOnline] = useState<readonly PlayerSession[]>();
-  const board = useRef<number | null>(null);
+  const board = useRef<BoardView>(null);
   const publish = useRef<() => void>(undefined);
-  const reportBoard = useCallback((created: number | null) => {
+  const reportBoard = useCallback((created: BoardView) => {
     if (board.current === created) return;
     board.current = created;
     publish.current?.();

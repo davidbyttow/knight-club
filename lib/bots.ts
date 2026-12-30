@@ -17,7 +17,7 @@ export const bots = ["Pip", "Bolt", "Nova"] as const;
 export type Bot = (typeof bots)[number];
 export const difficulty = { Pip: "Easy", Bolt: "Medium", Nova: "Hard" } as const;
 export const isBot = (name: string): name is Bot => bots.some((bot) => bot === name);
-export type BotMode = Mode | "Untimed";
+export type BotMode = Exclude<Mode, "24h"> | "Untimed";
 export type BotMatch = {
   id: string;
   bot: Bot;
@@ -97,3 +97,21 @@ export function takeBack(game: BotMatch): BotMatch | undefined {
   if (game.moves.length < count) return;
   return { ...game, moves: game.moves.slice(0, -count) };
 }
+export type BotReport = ReturnType<typeof botReport>;
+export function botReport(game: BotMatch) {
+  return {
+    action: "bot-result" as const,
+    id: game.id,
+    me: game.me,
+    bot: game.bot,
+    mode: game.mode,
+    white: game.w === game.me,
+    moves: game.moves.map((m) => m.from + m.to + (m.promotion ?? "")).join(" "),
+    reason: game.reason,
+  };
+}
+export type BotResult = Pick<BotMatch, "id" | "me" | "bot" | "mode" | "winner" | "reason"> & {
+  white: boolean;
+  plies: number;
+  ended: number;
+};

@@ -3,6 +3,7 @@ import { type Color } from "chess.js";
 import { type Player, type Step, remaining, replay, runningClock, turn } from "../lib/chess";
 import {
   botPly,
+  botReport,
   endBot,
   isBot,
   startBot,
@@ -12,6 +13,7 @@ import {
   type BotMode,
 } from "../lib/bots";
 import { soundMove } from "./sounds";
+import { request, RequestError } from "./useClub";
 
 const key = (me: Player) => "bot-game-v1-" + me;
 function restore(me: Player) {
@@ -26,8 +28,61 @@ function restore(me: Player) {
   }
 }
 
-// Keep practice independent of the signed match API and of other tabs.
-export function useBotGame(me: Player | undefined, interrupted: boolean, sound: boolean) {
+// Save completed games even when the last move was played offline. The server
+// deduplicates by player and game ID, including simultaneous retries from tabs.
+function useBotResults(me: Player | undefined, game: BotMatch | undefined, refresh: () => void) {
+  useEffect(() => {
+    if (!me) return;
+    const prefix = "bot-result-" + me + "-";
+    const pending = new Map<string, ReturnType<typeof botReport>>();
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(prefix)) continue;
+        const body = JSON.parse(localStorage.getItem(key)!);
+        if (body?.action === "bot-result" && body.me === me && key === prefix + body.id)
+          pending.set(key, body);
+      }
+    } catch {
+      /* Storage can be unavailable. */
+    }
+    if (!pending.size) return;
+    let sending = false;
+    const save = async (key: string, body: ReturnType<typeof botReport>) => {
+      try {
+        await request(body);
+        refresh();
+      } catch (err) {
+        if (!(err instanceof RequestError && err.status === 400)) return;
+      }
+      pending.delete(key);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* Memory only. */
+      }
+    };
+    async function flush() {
+      if (sending) return;
+      sending = true;
+      for (const [key, body] of pending) await save(key, body);
+      sending = false;
+    }
+    void flush();
+    const timer = setInterval(flush, 30000);
+    window.addEventListener("online", flush);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", flush);
+    };
+  }, [me, refresh, game?.status === "finished" ? game.id : undefined]);
+}
+
+export function useBotGame(
+  me: Player | undefined,
+  interrupted: boolean,
+  sound: boolean,
+  refresh: () => void,
+) {
   const [local, set] = useState<BotMatch>();
   const [paused, pause] = useState<number>();
   const game = me && local?.me === me ? local : undefined;
@@ -39,11 +94,18 @@ export function useBotGame(me: Player | undefined, interrupted: boolean, sound: 
     if (!game) return;
     try {
       if (game.status === "active") sessionStorage.setItem(key(game.me), JSON.stringify(game));
-      else sessionStorage.removeItem(key(game.me));
+      else {
+        sessionStorage.removeItem(key(game.me));
+        localStorage.setItem("bot-result-" + game.me + "-" + game.id, JSON.stringify(botReport(game)));
+      }
     } catch {
-      /* A game can still run in memory. */
+      if (game.status === "finished")
+        void request(botReport(game))
+          .then(refresh)
+          .catch(() => {});
     }
-  }, [game]);
+  }, [game, refresh]);
+  useBotResults(me, game, refresh);
 
   // A friend's invitation or live game takes priority. Resume on the same turn.
   useEffect(() => {
@@ -119,6 +181,7 @@ export function useBotGame(me: Player | undefined, interrupted: boolean, sound: 
 
   const previous = game && takeBack(game);
   return {
+    local: game,
     game: interrupted ? undefined : game,
     start,
     move: (step: Step) => {

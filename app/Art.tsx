@@ -1,11 +1,42 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { ClubData, Player, PlayerSession } from "../lib/chess";
 
+import { AvatarIcon } from "./AvatarIcon";
+import { avatarColors, avatarFor } from "../lib/avatars";
+import { isBot } from "../lib/bots";
+
 export const Presence = createContext<{
+  stats?: (name: Player, botsOnly: boolean) => void;
+  avatars?: ClubData["avatars"];
   surnames?: ClubData["surnames"];
   online?: readonly PlayerSession[];
   playingElsewhere?: Player[];
 }>({});
+
+export function StatsLink({
+  name,
+  children,
+  className,
+  botsOnly = false,
+}: {
+  name: Player;
+  children: ReactNode;
+  className?: string;
+  botsOnly?: boolean;
+}) {
+  const { stats } = useContext(Presence);
+  const label = "View " + name + (botsOnly ? " bot stats" : " stats");
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      className={"stats-link " + (className ?? "")}
+      onClick={() => stats?.(name, botsOnly)}
+    >
+      {children}
+    </button>
+  );
+}
 
 export function PlayerName({ name }: { name: Player }) {
   const surname = useContext(Presence).surnames?.[name];
@@ -20,7 +51,11 @@ export function PlayerName({ name }: { name: Player }) {
 export function usePlayerStatus(name: Player | undefined, boardCreated?: number) {
   const { online, playingElsewhere } = useContext(Presence);
   if (!name) return;
-  if (playingElsewhere?.includes(name)) return "In game";
+  const bot = online?.find(
+    (s) => s.player === name && typeof s.board === "string" && isBot(s.board),
+  )?.board;
+  if (boardCreated === undefined && bot) return "Playing " + bot;
+  if (boardCreated === undefined && playingElsewhere?.includes(name)) return "In game";
   if (!online) return;
   const tabs = online.filter((s) => s.player === name);
   if (!tabs.length) return "Offline";
@@ -134,89 +169,21 @@ export function Forest() {
 }
 
 export function Avatar({ name, boardCreated }: { name: Player; boardCreated?: number }) {
+  const id = avatarFor(name, useContext(Presence).avatars);
   const status = usePlayerStatus(name, boardCreated);
   const label = status && name + " · " + status;
   return (
     <span
       className={"avatar " + name}
+      data-avatar={id}
+      style={{ backgroundColor: avatarColors[id] }}
       data-presence={status}
       title={label}
       role={status ? "img" : undefined}
       aria-label={label}
       aria-hidden={!status}
     >
-      <svg viewBox="0 0 64 64" fill="none" aria-hidden>
-        {name === "David" ? (
-          <>
-            <path d="M9 9 25 19H39L55 9 53 30 59 40 32 57 5 40 11 30Z" fill="#f99943" />
-            <path d="M14 17 22 22 14 28ZM50 17 42 22 50 28Z" fill="#68372c" />
-            <path d="M5 40Q19 31 32 51 45 31 59 40L32 58Z" fill="#fff2cc" />
-            <path d="m17 32 9 2-2 4-5-1ZM47 32l-9 2 2 4 5-1ZM26 49h12l-6 7Z" fill="#362720" />
-          </>
-        ) : name === "Carlos" ? (
-          <>
-            <circle cx="15" cy="19" r="10" fill="#754130" />
-            <circle cx="49" cy="19" r="10" fill="#754130" />
-            <path d="M8 39C8 7 56 7 56 39S8 66 8 39Z" fill="#ac6945" />
-            <ellipse cx="32" cy="45" rx="15" ry="12" fill="#f2c596" />
-            <path d="M25 40q7-4 14 0-2 8-7 7-5 1-7-7Z" fill="#312724" />
-            <path d="M32 44v5m-5 2 5-2 5 2" stroke="#312724" strokeWidth="2" />
-            <circle cx="21" cy="32" r="3" fill="#312724" />
-            <circle cx="43" cy="32" r="3" fill="#312724" />
-          </>
-        ) : name === "Brian" ? (
-          <>
-            <path d="M9 29Q3 16 9 8Q19 7 26 19H38Q45 7 55 8Q61 16 55 29Z" fill="#49596b" />
-            <path d="M13 24Q9 17 12 12L22 19ZM51 24Q55 17 52 12L42 19Z" fill="#f4bdad" />
-            <path d="M3 40Q10 13 32 13T61 40Q51 55 32 57Q13 55 3 40Z" fill="#899cac" />
-            <path d="M4 40Q15 20 32 31Q49 20 60 40Q49 55 32 57Q15 55 4 40Z" fill="#f9f4e8" />
-            <path
-              d="M5 39Q14 25 29 34L23 45Q13 48 5 39ZM59 39Q50 25 35 34L41 45Q51 48 59 39Z"
-              fill="#344055"
-            />
-            {[20, 44].map((x) => (
-              <g key={x}>
-                <circle cx={x} cy="37" r="4" fill="#16202c" />
-                <circle cx={x - 1} cy="36" r="1.4" fill="white" />
-              </g>
-            ))}
-            <path d="M26 44Q32 41 38 44Q37 50 32 50Q27 50 26 44Z" fill="#202839" />
-          </>
-        ) : name === "Keagan" ? (
-          <>
-            <path
-              d="M7 31 7 9Q8 6 11 8L25 17H39L53 8Q56 6 57 9L57 31Q62 55 32 57Q2 55 7 31Z"
-              fill="#f9b04c"
-            />
-            <path d="M11 13 20 19 11 24ZM53 13 44 19 53 24Z" fill="#bc6843" />
-            <path
-              d="M25 17H30L28 26ZM34 17H39L36 26ZM7 31 17 35 6 37ZM57 31 47 35 58 37ZM7 40 17 42 9 46ZM57 40 47 42 55 46Z"
-              fill="#87442b"
-            />
-            <path d="M15 47Q17 36 32 40Q47 36 49 47Q46 56 32 57Q18 56 15 47Z" fill="#fff2cf" />
-            <path d="M20 31v4m24-4v4" stroke="#3b2520" strokeWidth="5" strokeLinecap="round" />
-            <path d="M27 40H37L32 45Z" fill="#633224" />
-            <path
-              d="M32 44V47M25 47Q28 51 32 47Q36 51 39 47"
-              stroke="#633224"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </>
-        ) : (
-          <>
-            <path d="M7 11 22 17H42L57 11 53 27Q61 55 32 59 3 55 11 27Z" fill="#515681" />
-            <path d="M32 29C6 9 3 47 32 54 61 47 58 9 32 29Z" fill="#f9f6e3" />
-            {[21, 43].map((x) => (
-              <g key={x}>
-                <circle cx={x} cy="34" r="7" fill="#eaa842" />
-                <circle cx={x} cy="34" r="4" fill="#24233b" />
-              </g>
-            ))}
-            <path d="m32 37 5 5-5 7-5-7Z" fill="#e4a633" />
-          </>
-        )}
-      </svg>
+      <AvatarIcon id={id} />
     </span>
   );
 }

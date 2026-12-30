@@ -7,6 +7,7 @@ const errors = [],
   actions = [];
 let pending = null;
 async function play(mobile) {
+  const reports = new Set();
   const p = await browser.newPage({
     serviceWorkers: "block",
     viewport: mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 },
@@ -35,7 +36,12 @@ async function play(mobile) {
   await p.route("**/api/club", (route) => {
     if (route.request().method() === "POST") {
       const { action } = route.request().postDataJSON();
-      actions.push(action);
+      if (action === "bot-result") {
+        const report = route.request().postDataJSON();
+        assert.equal(report.me, "David");
+        assert.ok(report.reason);
+        reports.add(report.id);
+      } else actions.push(action);
       if (action === "cancel") pending = null;
     }
     return route.fulfill({
@@ -205,6 +211,7 @@ async function play(mobile) {
   await p.waitForTimeout(350);
   assert.equal(await win.count(), 0);
   assert.equal(await p.evaluate(() => window.fanfares), mobile ? 1 : 0);
+  assert.equal(reports.size, 6);
   await p.close();
   console.log(
     (mobile ? "Phone" : "Desktop") +

@@ -103,7 +103,7 @@ try {
   await check(j, ".choices", "David", "In game");
   await check(j, ".choices", "Carlos", "In game");
   const challenge = j.getByRole("button", { name: "Challenge David", exact: true });
-  assert.ok(await challenge.isDisabled());
+  assert.ok(await challenge.isEnabled(), "A player can accept another game while playing.");
   if (process.env.PRESENCE_SCREENSHOTS)
     await j.locator(".new-game").screenshot({ path: ".private/presence-playing.png" });
   await check(d, ".seat", "Carlos", "At board");

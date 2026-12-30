@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
-import { botPly, bots, endBot, startBot, takeBack } from "../lib/bots";
+import { scoreBotGame } from "../lib/botResults";
+import { botReport, botPly, bots, endBot, startBot, takeBack } from "../lib/bots";
 import { chooseMove } from "../lib/botEngine";
 import { remaining, replay, runningClock, turn } from "../lib/chess";
 
@@ -69,4 +70,28 @@ test("bot practice preserves the full move history for mate and repetition", () 
     assert.equal(g.winner, moves.length === 4 ? "Carlos" : null);
     assert.equal(takeBack(g), undefined);
   }
+});
+
+test("bot results use the signed-in player and legal position, not a supplied winner", () => {
+  const g = startBot("Jason", "Nova", "b", "Untimed", 1000);
+  const report = {
+    ...botReport(g),
+    moves: "f2f3 e7e5 g2g4 d8h4",
+    reason: "Checkmate" as const,
+    winner: "Nova",
+  };
+  const win = scoreBotGame("Jason", report, 8000);
+  assert.equal(win.winner, "Jason");
+  assert.equal(win.plies, 4);
+  assert.equal(win.ended, 8000);
+  assert.equal(scoreBotGame("Jason", { ...report, white: true }, 8000).winner, "Nova");
+  assert.throws(() => scoreBotGame("David", report, 8000));
+  assert.throws(() => scoreBotGame("Jason", { ...report, moves: "e2e4" }, 8000));
+  assert.throws(() => scoreBotGame("Jason", { ...report, moves: "e2e7" }, 8000));
+  assert.throws(() => scoreBotGame("Jason", { ...report, moves: "e2e4", reason: "Time" }, 8000));
+  assert.equal(
+    scoreBotGame("Jason", { ...report, moves: "e2e4", reason: "Time", mode: "3+2" }, 8000).winner,
+    "Nova",
+  );
+  assert.equal(scoreBotGame("Jason", { ...botReport(g), reason: "Resignation" }, 8000).winner, "Nova");
 });

@@ -354,3 +354,53 @@ test("notifications and badges follow the next player for either initial color",
     assert.equal(actionPlayer(g), null);
   }
 });
+
+test("daily games open offline and give each reply a fresh day with no game deadline", () => {
+  const day = 86400000;
+  const g = challenge("David", "Carlos", "24h", 10, true);
+  const id = g.id;
+  assert.match(noticeFor(g, "challenge")!.body, /24h per move/);
+  play(g, "Carlos", { action: "accept", id }, 20);
+  assert.equal(g.status, "active");
+  assert.equal(noticeFor(g, "accept")?.target, g.w);
+  assert.equal(runningClock(g), undefined);
+  assert.equal(expire(g, 3 * day), false);
+  let now = 3 * day;
+  for (const [from, to] of [
+    ["e2", "e4"],
+    ["e7", "e5"],
+    ["g1", "f3"],
+    ["b8", "c6"],
+    ["f1", "b5"],
+  ] as const) {
+    move(g, from, to, now);
+    assert.equal(g.status, "active");
+    assert.equal(remaining(g, turn(g), now), day);
+    assert.equal(noticeFor(g, "move")?.expires, now + day);
+    assert.equal(remaining(g, turn(g), now + day - 1), 1);
+    assert.equal(expire(g, now + day - 1), false);
+    now += day - 1;
+  }
+  assert.equal(expire(g, now + 1), true);
+  assert.equal(g.ended, now + 1);
+  assert.equal(g.reason, "Time");
+  assert.equal(g.winner, g.w);
+});
+
+test("daily takebacks, opening turn and time gifts stay scoped to a turn", () => {
+  const day = 86400000;
+  const g = challenge("David", "Jason", "24h", 0, false);
+  const id = g.id;
+  play(g, g.w, { action: "accept", id }, 100);
+  assert.equal(noticeFor(g, "accept"), undefined);
+  move(g, "d2", "d4", 1000);
+  play(g, g.w, { action: "give-time", id }, 2000);
+  assert.equal(remaining(g, "b", 3000), day + 8000);
+  move(g, "d7", "d5", day + 5000);
+  move(g, "c2", "c4", day + 9000);
+  assert.equal(remaining(g, "b", day + 9000), day);
+  play(g, g.w, { action: "request-takeback", id, ply: 3 }, day + 12000);
+  play(g, g.b, { action: "accept-takeback", id, requestId: g.takeback!.id }, day + 15000);
+  assert.equal(remaining(g, "w", day + 15000), day);
+  assert.equal(turn(g), "w");
+});

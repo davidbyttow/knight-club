@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, BellRing, LogOut, X } from "lucide-react";
-import { Avatar, PlayerName } from "./Art";
-import { actionPlayer, incomingChat, turnSerial, type ClubData } from "../lib/chess";
+import { Bell, BellRing, Check, LogOut, Pencil, X } from "lucide-react";
+import { Avatar, PlayerName, StatsLink } from "./Art";
+import { AvatarIcon } from "./AvatarIcon";
+import { avatarColors, avatarFor, avatarIds, type AvatarId } from "../lib/avatars";
+import { actionPlayer, incomingChat, openGames, turnSerial, type ClubData } from "../lib/chess";
 import { request, RequestError } from "./useClub";
 
 export function Modal({
@@ -74,29 +76,45 @@ function deviceStatus(pushKey?: string): Status {
   return Notification.permission === "denied" ? "blocked" : "off";
 }
 
-async function updateBadge(action: boolean) {
-  if (action) await navigator.setAppBadge?.(1).catch(() => {});
+async function updateBadge(count: number) {
+  if (count) await navigator.setAppBadge?.(count).catch(() => {});
   else await navigator.clearAppBadge?.().catch(() => {});
 }
 
 // A hidden tab still syncs the game. Only a visible session should silence
 // alerts for the player's other devices, even when both updates arrive together.
-function useVisibleReceipt(action: "seen-turn" | "seen-chat", id?: string, serial?: number) {
+function useVisibleReceipts(data?: ClubData) {
+  const sent = useRef(new Set<string>());
   useEffect(() => {
-    if (!id || serial === undefined) return;
-    let sent = false;
+    if (!data) {
+      sent.current.clear();
+      return;
+    }
+    const { me } = data;
+    const receipts = new Map<string, object>();
+    for (const game of openGames(data)) {
+      const { id } = game;
+      if (game.status === "active" && actionPlayer(game) === me) {
+        const ply = turnSerial(game);
+        receipts.set(id + ":turn:" + ply, { action: "seen-turn", id, ply });
+      }
+      const chat = incomingChat(game, me);
+      if (chat && !chat.seen)
+        receipts.set(id + ":chat:" + chat.at, { action: "seen-chat", id, at: chat.at });
+    }
+    for (const key of sent.current) if (!receipts.has(key)) sent.current.delete(key);
     function acknowledge() {
-      if (sent || document.visibilityState !== "visible") return;
-      sent = true;
-      const body = action === "seen-turn" ? { action, id, ply: serial } : { action, id, at: serial };
-      void request(body).catch(() => {
-        sent = false;
-      });
+      if (document.hidden) return;
+      for (const [key, body] of receipts) {
+        if (sent.current.has(key)) continue;
+        sent.current.add(key);
+        void request(body).catch(() => sent.current.delete(key));
+      }
     }
     acknowledge();
     document.addEventListener("visibilitychange", acknowledge);
     return () => document.removeEventListener("visibilitychange", acknowledge);
-  }, [action, id, serial]);
+  }, [data]);
 }
 
 export function useAlerts(data?: ClubData) {
@@ -107,30 +125,44 @@ export function useAlerts(data?: ClubData) {
   const [error, fail] = useState("");
   const [test, setTest] = useState<"sent" | "received" | "unconfirmed">();
   const changing = useRef(false);
-  const attention = !!data?.match && actionPlayer(data.match) === me;
-  const actionId = attention ? data?.match?.id : undefined;
-  const ply = data?.match?.status === "active" ? turnSerial(data.match) : undefined;
-  const chat = data?.match && incomingChat(data.match, data.me);
-  const chatAt = chat?.at;
-  const matchId = data?.match?.id;
-  useVisibleReceipt("seen-turn", actionId, ply);
-  useVisibleReceipt("seen-chat", matchId, chat?.seen ? undefined : chatAt);
+  const games = data ? openGames(data) : [];
+  const actions = games.filter((g) => actionPlayer(g) === me);
+  const attention = actions[0];
+  const count = actions.length;
+  const chatGame =
+    me &&
+    games.reduce<(typeof games)[number] | undefined>(
+      (latest, g) =>
+        (incomingChat(g, me)?.at ?? 0) > (latest ? (incomingChat(latest, me)?.at ?? 0) : 0)
+          ? g
+          : latest,
+      undefined,
+    );
+  const chat = chatGame && incomingChat(chatGame, me);
+  useVisibleReceipts(data);
 
+  // Retire only resolved game alerts. Reading one board must not clear the rest.
+  const outstanding = actions.map((g) => g.id).join(",");
+  const lastChat = chat?.at;
   useEffect(() => {
+    if (!me || status === "checking") return;
+    void updateBadge(status === "on" ? count : 0);
     if (status !== "on") return;
-    async function clearReadChats() {
+    const ids = new Set(outstanding.split(","));
+    async function clearRead() {
       if (document.hidden) return;
       const reg = await navigator.serviceWorker.getRegistration();
       for (const n of (await reg?.getNotifications?.()) ?? []) {
-        if (n.data?.chatAt === undefined) continue;
-        if (n.data.id !== matchId || (chatAt !== undefined && n.data.chatAt <= chatAt)) n.close();
+        if (!n.data?.id) continue;
+        if (n.data.chatAt !== undefined ? !lastChat || n.data.chatAt <= lastChat : !ids.has(n.data.id))
+          n.close();
       }
     }
-    const clear = () => void clearReadChats().catch(() => {});
+    const clear = () => void clearRead().catch(() => {});
     clear();
     document.addEventListener("visibilitychange", clear);
     return () => document.removeEventListener("visibilitychange", clear);
-  }, [status, matchId, chatAt]);
+  }, [status, me, count, outstanding, lastChat]);
 
   useEffect(() => {
     setStatus("checking");
@@ -180,20 +212,6 @@ export function useAlerts(data?: ClubData) {
       navigator.serviceWorker?.removeEventListener("message", received);
     };
   }, [me, pushKey]);
-
-  useEffect(() => {
-    if (!me || status === "checking") return;
-    void updateBadge(!!actionId && status === "on");
-    if (!actionId && status === "on") {
-      void navigator.serviceWorker
-        .getRegistration()
-        .then(async (reg) => {
-          const notifications = await reg?.getNotifications?.();
-          for (const n of notifications ?? []) if (n.data?.id && n.data.chatAt === undefined) n.close();
-        })
-        .catch(() => {});
-    }
-  }, [actionId, me, status]);
 
   useEffect(() => {
     if (test !== "sent") return;
@@ -266,7 +284,7 @@ export function useAlerts(data?: ClubData) {
       wait(false);
     }
   }
-  return { status, busy, error, test, attention, chat, run };
+  return { status, busy, error, test, attention, count, chatGame, chat, run };
 }
 type Alerts = ReturnType<typeof useAlerts>;
 
@@ -278,6 +296,8 @@ export function Settings({
   logout,
   alerts,
   viewGame,
+  saveAvatar,
+  saving,
 }: {
   required: boolean;
   data: ClubData;
@@ -286,18 +306,102 @@ export function Settings({
   logout: (sub?: PushSubscription | null) => Promise<unknown>;
   alerts: Alerts;
   viewGame: () => void;
+  saveAvatar: (id: AvatarId) => Promise<boolean | undefined>;
+  saving: boolean;
 }) {
   const { status, busy, error, test, run, attention } = alerts;
   const ios = onAppleMobile();
+  const [choice, choose] = useState<AvatarId>();
+  const [failed, fail] = useState(false);
+  const current = avatarFor(data.me, data.avatars);
+  if (profile && !required && choice)
+    return (
+      <Modal key="avatar" title="Choose avatar" close={saving ? undefined : () => choose(undefined)}>
+        <div className="avatar-preview">
+          <span className="avatar" style={{ backgroundColor: avatarColors[choice] }}>
+            <AvatarIcon id={choice} />
+          </span>
+          <div>
+            <h2>Choose avatar</h2>
+            <span aria-live="polite">{choice}</span>
+          </div>
+        </div>
+        <div className="avatar-grid" role="group" aria-label="Avatars">
+          {avatarIds.map((id) => (
+            <button
+              key={id}
+              style={{ backgroundColor: avatarColors[id] }}
+              title={id}
+              aria-label={id}
+              aria-pressed={choice === id}
+              disabled={saving}
+              onClick={() => {
+                choose(id);
+                fail(false);
+              }}
+            >
+              <AvatarIcon id={id} />
+              {choice === id && <Check size={17} strokeWidth={4} />}
+            </button>
+          ))}
+        </div>
+        {failed && (
+          <p role="alert" className="error">
+            Couldn’t save your avatar. Please try again.
+          </p>
+        )}
+        <button
+          className="primary"
+          disabled={saving || choice === current}
+          onClick={async () => {
+            fail(false);
+            if (await saveAvatar(choice)) choose(undefined);
+            else fail(true);
+          }}
+        >
+          {saving ? "Saving…" : "Save avatar"}
+        </button>
+      </Modal>
+    );
   return (
     <Modal close={required ? undefined : close} title={profile ? "Profile" : "Notifications"}>
       {(profile || required) && (
         <div className="profile">
-          <Avatar name={data.me} />
-          <h2>
-            <PlayerName name={data.me} />
-          </h2>
+          {profile && !required ? (
+            <button
+              className="change-avatar"
+              aria-label="Change avatar"
+              disabled={busy || saving}
+              onClick={() => {
+                choose(current);
+                fail(false);
+              }}
+            >
+              <Avatar name={data.me} />
+              <span>
+                <strong>
+                  <PlayerName name={data.me} />
+                </strong>
+                <span className="link">
+                  <Pencil size={14} />
+                  Change avatar
+                </span>
+              </span>
+            </button>
+          ) : (
+            <>
+              <Avatar name={data.me} />
+              <h2>
+                <PlayerName name={data.me} />
+              </h2>
+            </>
+          )}
         </div>
+      )}
+      {profile && !required && (
+        <StatsLink name={data.me} className="my-stats">
+          View my stats
+        </StatsLink>
       )}
       <div className="title">
         <BellRing />
@@ -310,9 +414,11 @@ export function Settings({
       )}
       {attention && !profile && !required && (
         <button className="link view-action" onClick={viewGame}>
-          {data.match?.status === "waiting"
-            ? "View challenge from " + data.match.creator
-            : "Return to game"}
+          {alerts.count > 1
+            ? "View " + alerts.count + " games needing you"
+            : attention.status === "waiting"
+              ? "View challenge from " + attention.creator
+              : "Return to game"}
         </button>
       )}
       {status === "install" ? (
@@ -402,7 +508,7 @@ export function Settings({
             if (await logout(sub)) {
               localStorage.removeItem("push");
               void sub?.unsubscribe();
-              void updateBadge(false);
+              void updateBadge(0);
               close();
             }
           }}
