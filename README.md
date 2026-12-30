@@ -1,6 +1,6 @@
 # Knight Club
 
-Knight Club is a mobile-friendly chess app for three friends. Play 3 + 2 or 5 + 3 blitz, share a challenge link, get a notification when it's your turn, and replay past games. The app uses Next.js, chess.js and Supabase and can run on Vercel.
+Knight Club is a mobile-friendly chess app for four friends. Play 3 + 2 or 5 + 3 blitz, share a challenge link, get a notification when it's your turn, and replay past games. The app uses Next.js, chess.js and Supabase and can run on Vercel.
 
 ## Try the practice board
 
@@ -25,7 +25,7 @@ During a game, **At board** (green) means your opponent has this board on screen
 2. Tap **Challenge**. The invitation appears in the other player's app. The share and copy buttons give you a link to the same game. Anyone opening the link still needs their own code. Each player can have one pending or live game at a time. You can cancel a pending game.
 3. After acceptance, the board opens when the challenger has the app in the foreground. Either player can cancel without a result until White makes the first legal move. That move earns White the usual increment and starts Black’s clock. Match duration starts then, too. Clocks keep running if someone closes the app. The first game assigns colors at random. Subsequent games between the same players swap colors.
 4. Tap a piece and destination, or drag it. On touchscreens the piece lifts above your finger. Release on the highlighted square to play the move. Use the two arrows to flip the board. The practice board is local and never affects scores. A green **Your move** badge appears beside your name during live play. The browser tab also shows whose turn it is. Ordinary moves make a soft tap and captures make a sharper click. Use the speaker icon to mute both.
-5. **Leaderboard** shows all three players and each pairing. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
+5. **Leaderboard** shows all four players and all six pairings. Filter by clock and rank by wins or fastest win. **History** lists every finished game by date or duration. Open a game to replay it.
 
 When you win against a friend or bot, a trophy, confetti and a short fanfare celebrate the result. The speaker button mutes the fanfare along with move sounds. With reduced motion enabled on your device, the trophy appears without animation or confetti. Replaying a game keeps the winner badge and skips the celebration.
 
@@ -78,7 +78,7 @@ On Vercel the page and `/api/version` use `VERCEL_DEPLOYMENT_ID`. Elsewhere, set
 
 1. Create a Supabase project or a PostgreSQL 17 database. Run the SQL files in [supabase/migrations](supabase/migrations) in order with a role that can create roles. Set a random password for the `knight_club_app` login outside the migrations.
 2. Copy [.env.example](.env.example) to `.env.local`. Set `DATABASE_URL` to the connection string for that login. For Supabase, use the transaction pooler on port 6543. The app verifies the pooler certificate using the public CA in [lib/ca.ts](lib/ca.ts).
-3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The three player names are defined in [lib/chess.ts](lib/chess.ts).
+3. Set `SESSION_SECRET` to at least 32 random bytes encoded as hex. Give each player a distinct four-digit code, preserving leading zeros. The names in [lib/chess.ts](lib/chess.ts) each need a corresponding server variable such as `BRIAN_CODE`.
 4. To enable live presence and game updates, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Supabase Presence tracks each connected tab by player name and a random tab ID. Broadcast shares screen visibility, an expiry time and the creation time of any live board on screen. After a sudden connection loss, the indicator can take about 20 seconds to switch to Offline. The app keeps no presence history and uses polling for game updates if Realtime is unavailable.
 5. For push alerts, run `npx web-push generate-vapid-keys`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and an HTTPS site URL for `VAPID_SUBJECT`. Restart the development server after changing variables.
 
@@ -97,7 +97,7 @@ With the development server running, install Chromium with `npx playwright insta
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys.
 
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
-- `npm run test:browser` plays a local match and checks clocks, takebacks, time gifts, quick chat, results and history.
+- `npm run test:browser` signs in all four players and checks challenges, simultaneous matches, clocks, takebacks, time gifts, quick chat, standings and history.
 - `npm run test:presence` checks visibility changes, multiple devices, reconnects and player status during a game. Enable Realtime on the local server and use a separate local session secret so tests use a different channel.
 - `npm run test:premove` checks queuing, cancellation, conditional captures, promotions and turn changes with simulated replies on desktop and mobile.
 - `npm run test:push` uses temporary Chrome profiles to check real Web Push delivery for challenges, turns and quick chats. It simulates app badge calls and foreground, hidden and closed app states. This test requires Google Chrome.

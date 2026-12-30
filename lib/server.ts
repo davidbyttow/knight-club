@@ -164,7 +164,7 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
   const db = database();
   let changed = false;
   const data = await db.begin(async (sql) => {
-    // All three players share one small lobby. Serialize creation, acceptance,
+    // All players share one small lobby. Serialize creation, acceptance,
     // moves and flag falls so no concurrent request can overwrite a result.
     await sql`select pg_advisory_xact_lock(51841662)`;
     const open = await sql<
@@ -229,7 +229,7 @@ export async function club(me: Player, cmd?: Command | ChatReceipt) {
     return {
       me,
       match,
-      // The third player can see who is busy without seeing the board.
+      // Other players can see who is busy without seeing the board.
       playingElsewhere: open.flatMap(({ game }) =>
         game.status === "active" && game.id !== match?.id ? [game.w, game.b] : [],
       ),

@@ -78,7 +78,7 @@ export function NewGame({
       ) : (
         <>
           <h3>Opponent</h3>
-          <div className="choices">
+          <div className="choices friends">
             {others.map((p) => (
               <button
                 key={p}

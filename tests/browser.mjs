@@ -230,6 +230,9 @@ try {
   await button(c, "Previous").tap();
   await c.locator('[aria-label="h5 White queen"]').waitFor();
   await button(d, "Leaderboard").click();
+  assert.equal(await d.locator(".standings .table-row:not(.labels)").count(), 4);
+  assert.equal(await d.locator(".pair").count(), 6);
+  assert.equal(await d.locator(".pair .avatar.Brian").count(), 3);
   await d.getByLabel("Rank players by").selectOption("time");
   await d.getByText("Fastest win", { exact: true }).last().waitFor();
   await shot(d, "scores");
@@ -248,6 +251,46 @@ try {
   const j = await sign("JASON", url, true);
   await button(j, "Decline").tap();
   await button(d, "Challenge Carlos").waitFor();
+  const b = await sign("BRIAN", url, true);
+  await b.locator(".profile-btn .avatar.Brian").waitFor();
+  for (const page of [b, d, j, c]) {
+    await page.locator(".friends").waitFor();
+    const choices = await page
+      .locator(".friends button")
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+    assert.equal(choices.length, 3);
+    assert.equal(new Set(choices).size, 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await shot(b, "brian-lobby");
+  await button(d, "Brian").click();
+  await shot(d, "brian-challenge");
+  await button(d, "Challenge Brian").click();
+  await button(b, "Accept challenge").tap();
+  await button(b, "Cancel game").waitFor();
+  await j.locator('.friends .avatar.Brian[data-presence="In game"]').waitFor();
+  await button(j, "Carlos").tap();
+  await button(j, "Challenge Carlos").tap();
+  await button(c, "Accept challenge").tap();
+  await button(c, "Cancel game").waitFor();
+  // Two pairs can play simultaneously. Neither pair gets the other's board.
+  for (const [page, opponent, others] of [
+    [b, "David", ["Carlos", "Jason"]],
+    [d, "Brian", ["Carlos", "Jason"]],
+    [c, "Jason", ["Brian", "David"]],
+    [j, "Carlos", ["Brian", "David"]],
+  ]) {
+    await page.locator(".seat .avatar." + opponent).waitFor();
+    const state = await (await page.request.get(url + "/api/club")).json();
+    assert.deepEqual(state.playingElsewhere.sort(), others);
+    assert.ok([state.match.w, state.match.b].includes(opponent));
+  }
+  await button(b, "Cancel game").tap();
+  await button(c, "Cancel game").tap();
+  await button(b, "Challenge David").tap();
+  await button(d, "Decline").click();
+  await button(b, "Challenge David").waitFor();
+  console.log("Four-player lobby, six pairings and two simultaneous games passed");
   await button(j, "Profile").tap();
   await button(j, "Sign out").tap();
   await button(j, "0").waitFor();

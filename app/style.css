@@ -599,6 +599,9 @@ nav [aria-current]:after {
 .Carlos {
   background: #9cd0bd;
 }
+.Brian {
+  background: #a3d6f4;
+}
 .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -622,9 +625,16 @@ nav [aria-current]:after {
   height: 36px;
   border-radius: 10px;
 }
-.bot-picker .choices {
-  grid-template-columns: repeat(3, 1fr);
+.bot-picker .choices,
+.choices.friends {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+.new-game .friends button {
+  flex-direction: column;
+  height: 96px;
+  gap: 6px;
+  font-size: 16px;
 }
 .new-game .bot-picker .choices button {
   font-size: 14px;
@@ -659,10 +669,8 @@ nav [aria-current]:after {
 .opponent-name {
   display: grid;
   gap: 2px;
-  text-align: left;
+  text-align: center;
   line-height: 1.15;
-  min-width: 3.1em;
-  margin-left: 2px;
 }
 .opponent-name small,
 .identity .board-status {

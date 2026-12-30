@@ -153,6 +153,24 @@ export function Avatar({ name, boardCreated }: { name: Player; boardCreated?: nu
             <circle cx="21" cy="32" r="3" fill="#312724" />
             <circle cx="43" cy="32" r="3" fill="#312724" />
           </>
+        ) : name === "Brian" ? (
+          <>
+            <path d="M9 29Q3 16 9 8Q19 7 26 19H38Q45 7 55 8Q61 16 55 29Z" fill="#49596b" />
+            <path d="M13 24Q9 17 12 12L22 19ZM51 24Q55 17 52 12L42 19Z" fill="#f4bdad" />
+            <path d="M3 40Q10 13 32 13T61 40Q51 55 32 57Q13 55 3 40Z" fill="#899cac" />
+            <path d="M4 40Q15 20 32 31Q49 20 60 40Q49 55 32 57Q15 55 4 40Z" fill="#f9f4e8" />
+            <path
+              d="M5 39Q14 25 29 34L23 45Q13 48 5 39ZM59 39Q50 25 35 34L41 45Q51 48 59 39Z"
+              fill="#344055"
+            />
+            {[20, 44].map((x) => (
+              <g key={x}>
+                <circle cx={x} cy="37" r="4" fill="#16202c" />
+                <circle cx={x - 1} cy="36" r="1.4" fill="white" />
+              </g>
+            ))}
+            <path d="M26 44Q32 41 38 44Q37 50 32 50Q27 50 26 44Z" fill="#202839" />
+          </>
         ) : (
           <>
             <path d="M7 11 22 17H42L57 11 53 27Q61 55 32 59 3 55 11 27Z" fill="#515681" />
