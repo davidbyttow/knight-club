@@ -11,6 +11,7 @@ import {
   incomingChat,
   actionPlayer,
   gamePriority,
+  hintTimeoutMs,
   turnSerial,
   turn,
 } from "./chess";
@@ -182,15 +183,44 @@ export async function recordBotGame(me: Player, report: BotReport) {
 }
 
 export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarCommand) {
+  if (cmd?.action !== "hint") return updateClub(me, cmd);
   const db = database();
-  let engineMoves: string[] | undefined;
-  if (cmd?.action === "hint") {
-    // Only the stored game supplies the position and moves, never the client.
-    const [row] = await db<{ game: Match }[]>`select game from knight_club.matches
+  // Reserve just this turn across tabs and servers. Release the connection
+  // and the club lock before asking Stockfish, so other games can continue.
+  const job = await db.begin(async (sql) => {
+    await sql`select pg_advisory_xact_lock(51841662)`;
+    const [row] = await sql<{ game: Match }[]>`select game from knight_club.matches
       where id::text=${cmd.id} and status='active' and (game->>'w'=${me} or game->>'b'=${me})`;
     if (!row) throw new ClubError("Match unavailable.", 404);
-    if (needsHint(row.game, me, cmd.ply, Date.now())) engineMoves = await serverHints(row.game);
+    const { game } = row;
+    const now = Date.now();
+    if (!needsHint(game, me, cmd.ply, now)) return;
+    if (game.hintStarted !== undefined && now < game.hintStarted + hintTimeoutMs) return;
+    game.hintStarted = now;
+    await sql`update knight_club.matches set game=${sql.json(game)} where id=${game.id}`;
+    return { game, started: now };
+  });
+  if (!job) return updateClub(me);
+  try {
+    const moves = await serverHints(job.game);
+    return await updateClub(me, cmd, { started: job.started, moves });
+  } catch (error) {
+    // Only release our own search. A newer turn or retry may already be running.
+    await db.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(51841662)`;
+      await sql`update knight_club.matches set game=game - 'hintStarted'
+        where id=${job.game.id} and game->>'hintStarted'=${String(job.started)}`;
+    });
+    throw error;
   }
+}
+
+async function updateClub(
+  me: Player,
+  cmd?: Command | ChatReceipt | AvatarCommand,
+  hint?: { started: number; moves: string[] },
+) {
+  const db = database();
   let changed = false;
   const data = await db.begin(async (sql) => {
     // All players share one small lobby. Serialize creation, acceptance,
@@ -264,7 +294,9 @@ export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarComma
         )
           throw new ClubError("This challenge has ended.", 409);
       } else {
-        match = play(match, me, cmd, now, engineMoves);
+        if (hint && (match.hintStarted !== hint.started || now >= hint.started + hintTimeoutMs))
+          throw new ClubError("Hint expired. No hint spent.", 409);
+        match = play(match, me, cmd, now, hint?.moves);
         if (!match || match.status === "finished") mine.delete(cmd.id);
         changed = true;
         if (match) {
@@ -282,7 +314,12 @@ export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarComma
       sql<Summary[]>`
       select id, game->>'w' as w, game->>'b' as b, game->>'mode' as mode, game->>'winner' as winner,
       game->>'reason' as reason, (game->>'started')::float8 as started, ended::float8 as ended,
-      jsonb_array_length(game->'moves') as plies from knight_club.matches where status='finished' order by ended desc`,
+      jsonb_array_length(game->'moves') as plies,
+      case when game ? 'hints' then jsonb_build_object(
+        'w', jsonb_array_length(jsonb_path_query_array(game, '$.hints.uses[*] ? (@.color == "w")')),
+        'b', jsonb_array_length(jsonb_path_query_array(game, '$.hints.uses[*] ? (@.color == "b")'))
+      ) end as "hintsUsed"
+      from knight_club.matches where status='finished' order by ended desc`,
     ]);
     return {
       me,

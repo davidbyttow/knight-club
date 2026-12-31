@@ -19,6 +19,7 @@ import { Avatar, Presence } from "./Art";
 import {
   chatDisplayMs,
   gameOver,
+  hintTimeoutMs,
   openGames,
   opponent,
   replay,
@@ -105,6 +106,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
   const [modal, show] = useState<"profile" | "alerts" | { name: Player; botsOnly: boolean }>();
   const alerts = useAlerts(data);
   const match = data?.match;
+  const pendingHint = useRecent(match?.hintStarted, timeOffset, hintTimeoutMs);
+  const analyzing = findingHint || pendingHint;
   const showChat = useRecent(
     tab !== "Play" || alerts.chatGame?.id !== match?.id ? alerts.chat?.at : undefined,
     timeOffset,
@@ -328,10 +331,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                     sync({ action: "move", id: humanGame.id, step, ply: turnSerial(humanGame) }),
                   quick: (action) => sendQuick(humanGame.id, action),
                   hint:
-                    myTurn && !findingHint && canHint(humanGame)
-                      ? () => sendHint(humanGame)
-                      : undefined,
-                  hintStatus: findingHint ? "thinking" : undefined,
+                    myTurn && !analyzing && canHint(humanGame) ? () => sendHint(humanGame) : undefined,
+                  hintStatus: analyzing ? "thinking" : undefined,
                   requestTakeback: () =>
                     sync({ action: "request-takeback", id: humanGame.id, ply: turnSerial(humanGame) }),
                   replyTakeback: (action, requestId) => sync({ action, id: humanGame.id, requestId }),

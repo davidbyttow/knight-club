@@ -43,7 +43,7 @@ export function useClub(remembered: boolean, sound: boolean) {
   const [result, setResult] = useState<Match>();
   const [loading, setLoading] = useState(remembered);
   const [busy, setBusy] = useState(false);
-  const [searching, setSearching] = useState<{ id: string; ply: number }>();
+  const [searching, setSearching] = useState<{ id: string; ply: number }[]>([]);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
   const [timeOffset, offset] = useState(0);
@@ -173,8 +173,7 @@ export function useClub(remembered: boolean, sound: boolean) {
   );
   const me = data?.me,
     match = data?.match;
-  // Hints run independently of moves. A player can keep playing while the
-  // engine searches, and a delayed result must never replace a newer board.
+  // Lock the requesting board immediately, without blocking other games or chat.
   const sendHint = useCallback(
     async (game: Match) => {
       const target = { id: game.id, ply: turnSerial(game) };
@@ -182,14 +181,14 @@ export function useClub(remembered: boolean, sound: boolean) {
         const live = current.current?.match;
         return live?.id === target.id && turnSerial(live) === target.ply;
       };
-      setSearching(target);
+      setSearching((pending) => [...pending, target]);
       try {
         await request({ action: "hint", ...target });
       } catch (e) {
         if (onTurn() && !(e instanceof RequestError && e.status === 409)) setError(errorText(e));
       } finally {
         if (current.current) await sync();
-        setSearching((pending) => (pending === target ? undefined : pending));
+        setSearching((pending) => pending.filter((job) => job !== target));
       }
     },
     [sync],
@@ -258,7 +257,8 @@ export function useClub(remembered: boolean, sound: boolean) {
     sync,
     sendQuick,
     sendHint,
-    findingHint: !!match && searching?.id === match.id && searching.ply === turnSerial(match),
+    findingHint:
+      !!match && searching.some((job) => job.id === match.id && job.ply === turnSerial(match)),
     refresh,
     loading,
     busy,

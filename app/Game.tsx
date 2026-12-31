@@ -399,10 +399,12 @@ export function Game({
     if (active && sound) void prepareVictory();
   }, [active, sound]);
   const mine = liveBoard.turn() === player;
+  const waitingForHint = mine && searching;
   // A player can queue the next move while the preceding move is saving.
   const ply = steps.length + Number(liveBoard.turn() !== turn(game));
   const premove = active && !mine && queued?.ply === ply ? queued.step : undefined;
   async function play(step: Step, capture: boolean) {
+    if (waitingForHint) return;
     if (sound) {
       enableAudio();
       soundMove(capture);
@@ -478,7 +480,7 @@ export function Game({
           board={board}
           last={lookingBack ? steps[pos - 1] : (pending ?? steps[pos - 1])}
           slide={lookingBack ? cursor?.slide : undefined}
-          enabled={active && !lookingBack && (!busy || !mine)}
+          enabled={active && !lookingBack && !waitingForHint && (!busy || !mine)}
           player={active && !lookingBack ? player : undefined}
           queued={lookingBack ? undefined : premove}
           hints={hints}

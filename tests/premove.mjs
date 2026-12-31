@@ -221,7 +221,12 @@ async function test(mobile) {
   await refresh();
   await waitMine();
   assert.equal(await page.locator(".notation .current").textContent(), "e5");
-  await move("b1", "c3");
+  // Deliberately send input to the read-only board as the live turn changes.
+  assert.ok(await page.locator(".board").isDisabled());
+  for (const sq of ["b1", "c3"]) {
+    if (mobile) await square(sq).tap({ force: true });
+    else await square(sq).click({ force: true });
+  }
   assert.equal(await page.locator(".board .premove").count(), 0);
   assert.equal(posted.length, count + 1);
   if (process.env.PREMOVE_SHOTS)

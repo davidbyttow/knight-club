@@ -147,6 +147,13 @@ function Position({
   }, [drop, slide?.from, slide?.to]);
 
   useLayoutEffect(() => {
+    if (!enabled) {
+      release(grab, true);
+      select(null);
+      promote(null);
+      drop.current = null;
+      return;
+    }
     if (source && board.get(source)?.color !== color) {
       release(grab);
       select(null);
@@ -161,7 +168,7 @@ function Position({
       drop.current = null;
       promote(null);
     }
-  }, [board, color, source, promotion, waiting, drop]);
+  }, [board, color, source, promotion, waiting, drop, enabled]);
 
   function choose(square: Square, transform?: string) {
     if (!enabled || promotion) return;
@@ -292,6 +299,7 @@ function Position({
       className={"board" + (enabled ? " enabled" : "") + (waiting ? " waiting" : "")}
       role="group"
       aria-label="Chessboard"
+      aria-disabled={!enabled}
       onContextMenu={(e) => {
         e.preventDefault();
         if (!(e.nativeEvent instanceof PointerEvent) || e.nativeEvent.pointerType !== "touch") clear();

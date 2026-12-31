@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bot as Robot, ChevronRight } from "lucide-react";
+import { Bot as Robot, ChevronRight, Lightbulb } from "lucide-react";
 import { players, type ClubData, type Player } from "../lib/chess";
 import { bots, difficulty, isBot, type Bot } from "../lib/bots";
 import { Avatar, PlayerName, StatsLink, usePlayerStatus } from "./Art";
@@ -12,6 +12,16 @@ function totals(games: { winner: string | null }[], player: Player) {
   return [wins, draws, games.length - wins - draws];
 }
 
+export function HintTotal({ count }: { count: number }) {
+  const label = count + (count === 1 ? " hint used" : " hints used");
+  return (
+    <span className="hint-total" title={label} aria-label={label} data-empty={!count || undefined}>
+      <Lightbulb size={15} aria-hidden />
+      {count}
+    </span>
+  );
+}
+
 export function BotStats({ data }: { data: ClubData }) {
   const results = data.botResults ?? [];
   return (
@@ -20,7 +30,7 @@ export function BotStats({ data }: { data: ClubData }) {
         <Robot />
         <h2>Against bots</h2>
       </div>
-      <p>Wins, draws and losses by difficulty. Tap a player for results.</p>
+      <p>Wins, draws and losses by difficulty. Hint totals include all three bots.</p>
       <div className="bot-scores">
         <span>Player</span>
         {bots.map((bot) => (
@@ -29,6 +39,7 @@ export function BotStats({ data }: { data: ClubData }) {
             {difficulty[bot]}
           </span>
         ))}
+        <span title="Hints used">Hints</span>
       </div>
       {players.map((name) => (
         <StatsLink key={name} name={name} className="bot-scores" botsOnly>
@@ -40,6 +51,12 @@ export function BotStats({ data }: { data: ClubData }) {
             const games = results.filter((g) => g.bot === bot && g.me === name);
             return <span key={bot}>{games.length ? totals(games, name).join("–") : "—"}</span>;
           })}
+          <HintTotal
+            count={results.reduce(
+              (sum, g) => sum + (g.me === name ? (g.hintsUsed?.[g.white ? "w" : "b"] ?? 0) : 0),
+              0,
+            )}
+          />
         </StatsLink>
       ))}
     </section>
@@ -74,6 +91,7 @@ export function PlayerStats({
     .filter((g) => filter === "All" || (filter === "Bots" ? isBot(g.rival) : !isBot(g.rival)))
     .sort((a, b) => b.ended - a.ended);
   const scores = totals(games, name);
+  const hintsUsed = games.reduce((sum, g) => sum + (g.hintsUsed?.[g.white ? "w" : "b"] ?? 0), 0);
   return (
     <Modal title={name + " stats"} close={close}>
       <div className="stats-player">
@@ -99,6 +117,9 @@ export function PlayerStats({
             {label}
           </span>
         ))}
+        <span>
+          <strong>{hintsUsed}</strong>Hints used
+        </span>
       </div>
       <h3 className="results-heading">
         Results <span>{games.length}</span>
@@ -123,6 +144,12 @@ export function PlayerStats({
                   {g.reason} · {g.white ? "White" : "Black"} · {g.mode} · {Math.ceil(g.plies / 2)}{" "}
                   {g.plies > 0 && g.plies <= 2 ? "move" : "moves"}
                 </small>
+                {g.hintsUsed && (
+                  <div className="result-hints">
+                    <Lightbulb size={14} aria-hidden /> Hints used · {name}{" "}
+                    {g.hintsUsed[g.white ? "w" : "b"]} · {g.rival} {g.hintsUsed[g.white ? "b" : "w"]}
+                  </div>
+                )}
                 <time dateTime={date.toISOString()}>
                   {date.toLocaleString(undefined, {
                     month: "short",

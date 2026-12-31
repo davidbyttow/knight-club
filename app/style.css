@@ -871,7 +871,7 @@ dialog .install-link {
 .table-row {
   display: grid;
   align-items: center;
-  grid-template-columns: 30px 1fr repeat(3, 38px);
+  grid-template-columns: 30px 1fr repeat(3, 38px) 54px;
   min-height: 66px;
   border-top: 1px solid #ffffff12;
   font-size: 17px;
@@ -884,6 +884,26 @@ dialog .install-link {
 }
 .table-row strong {
   color: var(--green);
+}
+.hint-total,
+.result-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sun);
+  font-variant-numeric: tabular-nums;
+}
+.hint-total {
+  justify-content: center;
+  font-weight: 800;
+}
+.hint-total[data-empty] {
+  color: var(--muted);
+}
+.result-hints {
+  margin: 3px 0;
+  font-size: 13px;
+  font-weight: 750;
 }
 .table-row.labels {
   border: none;
@@ -911,7 +931,7 @@ dialog .install-link {
   margin-top: 12px;
 }
 .mini .table-row {
-  grid-template-columns: 24px 1fr repeat(3, 32px);
+  grid-template-columns: 20px 1fr repeat(3, 27px) 44px;
   min-height: 46px;
   font-size: 15px;
 }
@@ -1822,7 +1842,7 @@ dialog p {
     padding: 16px 14px;
   }
   .table-row {
-    grid-template-columns: 20px 1fr repeat(3, 30px);
+    grid-template-columns: 20px 1fr repeat(3, 27px) 44px;
   }
   .avatar {
     width: 32px;
@@ -1892,7 +1912,7 @@ dialog p {
   margin: 0;
 }
 .ranked-time .table-row {
-  grid-template-columns: 30px 1fr 96px;
+  grid-template-columns: 30px 1fr 96px 54px;
 }
 .material {
   display: flex;
@@ -1926,7 +1946,7 @@ dialog p {
 }
 @media (max-width: 390px) {
   .ranked-time .table-row {
-    grid-template-columns: 20px 1fr 88px;
+    grid-template-columns: 20px 1fr 88px 44px;
   }
   .material .piece {
     width: 15px;
@@ -2414,7 +2434,7 @@ nav .turn-link {
   width: 100%;
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(88px, 1.3fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(88px, 1.4fr) repeat(3, minmax(0, 1fr)) 54px;
   text-align: center;
   padding: 10px 0;
   gap: 2px;
@@ -2469,6 +2489,7 @@ div.bot-scores > span:first-child {
   grid-template-columns: repeat(3, 1fr);
 }
 .stats-totals {
+  grid-template-columns: repeat(3, 1fr) minmax(72px, 1.15fr);
   margin: 20px 0 25px;
   text-align: center;
   font-weight: 800;
@@ -2488,7 +2509,10 @@ div.bot-scores > span:first-child {
 [data-result="Win"] {
   color: var(--green);
 }
-.stats-totals span:last-child strong,
+.stats-totals span:last-child strong {
+  color: var(--sun);
+}
+.stats-totals span:nth-child(3) strong,
 [data-result="Loss"] {
   color: #ff9c82;
 }
@@ -2523,6 +2547,9 @@ div.bot-scores > span:first-child {
   color: #e0e1d9;
 }
 @media (max-width: 440px) {
+  .bot-scores {
+    grid-template-columns: minmax(84px, 1.4fr) repeat(3, minmax(0, 1fr)) 42px;
+  }
   .seat:has(.give-time) .clock svg {
     display: none;
   }

@@ -36,7 +36,7 @@ import {
   type Mode,
   type Summary,
 } from "../lib/chess";
-import { BotStats } from "./Stats";
+import { BotStats, HintTotal } from "./Stats";
 import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
 import { BotAvatar, BotPicker, type StartBot } from "./Bots";
 import type { BotMatch } from "../lib/bots";
@@ -454,8 +454,9 @@ export function Standings({
               <span title="Losses">L</span>
             </>
           )}
+          <span title="Hints used">Hints</span>
         </div>
-        {rows.map(({ name, wins, draws, losses, best }, i) => (
+        {rows.map(({ name, wins, draws, losses, best, hintsUsed }, i) => (
           <StatsLink key={name} name={name} className="table-row">
             <span>{i + 1}</span>
             <span className="identity">
@@ -472,6 +473,7 @@ export function Standings({
                 <span>{losses}</span>
               </>
             )}
+            <HintTotal count={hintsUsed} />
           </StatsLink>
         ))}
       </div>

@@ -86,10 +86,21 @@ try {
   const request = { action: "hint", id, ply: 0 };
   await post(b, request, 409);
   await post(w, { ...request, ply: 1 }, 409);
+  await w.locator('[data-square="e2"]').click();
   await hint(w).click();
+  const board = w.locator(".board");
+  assert.equal(await board.getAttribute("aria-disabled"), "true");
+  assert.equal(await board.locator(".target").count(), 0);
+  await board
+    .locator('[data-square="e2"]')
+    .dragTo(board.locator('[data-square="e4"]'), { force: true });
+  await board.locator('[data-square="d2"]').click({ force: true });
+  await board.locator('[data-square="d4"]').click({ force: true });
+  assert.equal((await get(w)).match.moves.length, 0);
   await post(w, request);
-  await refresh(b);
   const first = await choices(w);
+  assert.equal(await board.getAttribute("aria-disabled"), "false");
+  await refresh(b);
   assert.deepEqual(await choices(b), first);
   assert.deepEqual(await count(w), [2, 1]);
   assert.deepEqual(await count(b), [1, 2]);
@@ -125,6 +136,7 @@ try {
   await button(d, "Back to live").click();
   assert.deepEqual(await choices(d), second);
   await post(w, { action: "resign", id });
+  assert.deepEqual((await get(w)).history.find((g) => g.id === id).hintsUsed, { w: 1, b: 1 });
   await refresh(d);
   await button(d, "Rematch").click();
   await button(d, "Share link").waitFor();
@@ -141,14 +153,57 @@ try {
   created.push(daily.id);
   await post(j, { action: "accept", id: daily.id });
   const white = players[daily.w];
-  // Submit a move while the search is still running. Only the move should commit.
-  const stale = white.request.post(url, { data: { action: "hint", id: daily.id, ply: 0 } });
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  await post(white, { action: "move", id: daily.id, ply: 0, step: { from: "e2", to: "e4" } });
-  assert.equal((await stale).status(), 409);
-  assert.deepEqual((await get(white)).match.hints.uses, []);
+  // Try to bypass the board from another tab during analysis.
+  const search = white.request.post(url, { data: { action: "hint", id: daily.id, ply: 0 } });
+  for (let i = 0; i < 40 && !(await get(white)).match.hintStarted; i++) await white.waitForTimeout(25);
+  const move = { action: "move", id: daily.id, ply: 0, step: { from: "e2", to: "e4" } };
+  await post(white, move, 409);
+  await post(players[daily.b], { action: "give-time", id: daily.id });
+  assert.equal((await search).status(), 200);
+  const done = (await get(white)).match;
+  assert.equal(done.hintStarted, undefined);
+  assert.equal(done.moves.length, 0);
+  assert.equal(done.hints.uses.length, 1);
+  assert.equal(done.clock.w, 86410000);
+  await post(white, move);
+  await post(white, { action: "resign", id: daily.id });
+  const history = (await get(white)).history;
+  assert.deepEqual(history.find((g) => g.id === daily.id).hintsUsed, { w: 1, b: 0 });
+  const totals = (name, mode) =>
+    history
+      .filter((g) => !mode || g.mode === mode)
+      .reduce(
+        (n, g) => n + (name === g.w ? (g.hintsUsed?.w ?? 0) : name === g.b ? (g.hintsUsed?.b ?? 0) : 0),
+        0,
+      );
+  for (const p of [d, j]) {
+    await p.goto(root);
+    await button(p, "Leaderboard").click();
+    const row = (name) =>
+      p.locator(".standings .table-row").filter({ has: p.locator(".avatar." + name) });
+    for (const name of [daily.w, daily.b]) {
+      assert.equal(await row(name).locator(".hint-total").textContent(), String(totals(name)));
+    }
+    await shot(p, p === d ? "hint-leaderboard" : "hint-leaderboard-small");
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.getByLabel("Leaderboard time control").selectOption("24h");
+    await p.getByLabel("Rank players by").selectOption("time");
+    for (const name of [daily.w, daily.b]) {
+      assert.equal(await row(name).locator(".hint-total").textContent(), String(totals(name, "24h")));
+    }
+    await row(daily.w).click();
+    await p.locator(".stats-tabs").getByText("Friends").click();
+    assert.equal(await p.locator(".stats-totals strong").last().textContent(), String(totals(daily.w)));
+    assert.equal(
+      await p.locator(".result-hints").first().innerText(),
+      "Hints used · " + daily.w + " 1 · " + daily.b + " 0",
+    );
+    if (p === j) await shot(p, "hint-profile");
+  }
   assert.deepEqual(errors, []);
-  console.log("Daily moves stay responsive during analysis and never pay for stale hints");
+  console.log(
+    "Hint lock, non-move actions, per-player game counts, leaderboard filters and profile passed",
+  );
 } finally {
   await browser.close();
   for (const id of created) await db`delete from knight_club.matches where id=${id}`;

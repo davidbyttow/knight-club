@@ -209,7 +209,7 @@ export function useBotGame(
         ? () => setHintRequest({ game, failed: false })
         : undefined,
     move: (step: Step) => {
-      if (game && game[turn(game)] === me) set(botPly(game, step, Date.now()));
+      if (game && !analyzing && game[turn(game)] === me) set(botPly(game, step, Date.now()));
     },
     undo: previous ? () => set(previous) : undefined,
     resign: () => {

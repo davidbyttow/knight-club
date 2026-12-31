@@ -85,7 +85,14 @@ async function run(engine, phone) {
     assert.equal(searches, 0);
     await hint.click();
     assert.ok(await hint.isDisabled());
+    assert.equal(await page.locator(".board").getAttribute("aria-disabled"), "true");
+    for (const sq of ["e2", "e4"]) {
+      if (phone) await square(sq).tap({ force: true });
+      else await square(sq).click({ force: true });
+    }
+    assert.equal(await square("e2").getAttribute("aria-label"), "e2 White pawn");
     const options = await visibleMoves();
+    assert.equal(await page.locator(".board").getAttribute("aria-disabled"), "false");
     const selected = options.at(-1);
     assert.match(selected, /^[a-h][12][a-h][34]$/);
     assert.deepEqual(await count(), [2, 1]);
@@ -147,6 +154,7 @@ async function run(engine, phone) {
               failed = true;
               throw new Error("Offline");
             }
+            window.failSearch = () => this.onerror();
           }
           postMessage() {}
           terminate() {
@@ -156,15 +164,23 @@ async function run(engine, phone) {
       });
       await hint.click();
       await page.getByText(/No hint spent/).waitFor();
+      assert.equal(await page.locator(".board").getAttribute("aria-disabled"), "false");
       assert.deepEqual(await count(), [2, 2]);
       await hint.click();
       await page.getByText("Finding moves…").waitFor();
-      await square("e7").click();
-      await square("e5").click();
+      await square("e7").dragTo(square("e5"), { force: true });
+      await square("e7").press("Enter");
+      await square("e5").press("Enter");
+      assert.equal(await square("e7").getAttribute("aria-label"), "e7 Black pawn");
+      assert.equal(await page.evaluate(() => !!window.cancelled), false);
+      await page.evaluate(() => window.failSearch());
       await page.waitForFunction(() => window.cancelled);
-      await page.locator(".turn-badge.mine").waitFor();
+      await page.getByText(/No hint spent/).waitFor();
       assert.deepEqual(await count(), [2, 2]);
       assert.equal(await page.locator(".hint-arrows").count(), 0);
+      await square("e7").click();
+      await square("e5").click();
+      await page.locator('[aria-label="e5 Black pawn"]').waitFor();
     }
     assert.deepEqual(errors, []);
     console.log(

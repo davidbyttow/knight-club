@@ -36,6 +36,8 @@ export type QuickChat = (typeof quickChats)[number];
 export const chatDisplayMs = 6000;
 export const giftSeconds = 10;
 export const giftDisplayMs = 2100;
+// A failed server invocation must never leave a board locked indefinitely.
+export const hintTimeoutMs = 10000;
 export type TakebackReply = "accept-takeback" | "decline-takeback" | "withdraw-takeback";
 export type QuickAction = { action: "give-time" } | { action: "chat"; text: QuickChat };
 export type Reason =
@@ -61,6 +63,7 @@ export type Match = {
   clock: Record<Color, number>;
   moves: Ply[];
   hints?: Hints;
+  hintStarted?: number;
   winner: Player | null;
   reason: Reason | null;
   offer: Player | null;
@@ -73,7 +76,7 @@ export type Match = {
 export type Summary = Pick<
   Match,
   "id" | "w" | "b" | "mode" | "winner" | "reason" | "started" | "ended"
-> & { plies: number };
+> & { plies: number; hintsUsed?: Record<Color, number> | null };
 export type Command =
   | { action: "challenge"; opponent: Player; mode: Mode; hints?: HintLimit }
   | { action: "hint"; id: string; ply: number }
@@ -101,7 +104,7 @@ export type ClubData = {
   realtime?: { url: string; key: string; topic: string };
 };
 export const opposite = (c: Color) => (c === "w" ? "b" : "w");
-export const side = (g: Match, me: Player) => (g.w === me ? "w" : "b");
+export const side = (g: Pick<Match, "w">, me: Player) => (g.w === me ? "w" : "b");
 export const opponent = (g: Match, me: Player) => g[opposite(side(g, me))];
 export function incomingChat(g: Match, me: Player) {
   if (g.status !== "active" || (g.w !== me && g.b !== me)) return;
@@ -167,7 +170,8 @@ export function ranking(history: Summary[]) {
       const games = history.filter((g) => g.w === name || g.b === name);
       const wins = games.filter((g) => g.winner === name).length;
       const draws = games.filter((g) => !g.winner).length;
-      return { name, wins, draws, losses: games.length - wins - draws };
+      const hintsUsed = games.reduce((total, g) => total + (g.hintsUsed?.[side(g, name)] ?? 0), 0);
+      return { name, wins, draws, losses: games.length - wins - draws, hintsUsed };
     })
     .sort((a, b) => b.wins - a.wins || b.draws - a.draws || a.losses - b.losses);
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { botPly, botReport, endBot, startBot, takeBack } from "../lib/bots";
-import { remaining, turnSerial } from "../lib/chess";
+import { hintTimeoutMs, ranking, remaining, turnSerial } from "../lib/chess";
+import { scoreBotGame } from "../lib/botResults";
 import { challenge, needsHint, play } from "../lib/rules";
 import { noticeFor } from "../lib/server";
 import {
@@ -15,6 +16,48 @@ import {
   uci,
 } from "../lib/hints";
 import { readVariation, suggestions } from "../lib/stockfish";
+
+test("only the searching turn is locked and an abandoned search expires without using a hint", () => {
+  const g = challenge("Brian", "Keagan", "3+2", 1, true, 2);
+  g.status = "active";
+  const id = g.id;
+  const move = { action: "move", id, ply: 0, step: { from: "d2", to: "d4" } } as const;
+  g.hintStarted = 200;
+  assert.throws(() => play(g, g.w, move, 201), { status: 409 });
+  assert.equal(g.moves.length, 0);
+  play(g, g.w, move, 200 + hintTimeoutMs);
+  assert.equal(g.hintStarted, undefined);
+  assert.equal(g.hints?.uses.length, 0);
+  g.hintStarted = 201 + hintTimeoutMs;
+  play(g, g.w, { action: "request-takeback", id, ply: 1 }, 300 + hintTimeoutMs);
+  play(g, g.b, { action: "accept-takeback", id, requestId: g.takeback!.id }, 400 + hintTimeoutMs);
+  assert.equal(g.hintStarted, undefined);
+  play(g, g.w, { ...move, ply: turnSerial(g) }, 500 + hintTimeoutMs);
+  assert.equal(g.moves.length, 1);
+});
+
+test("leaderboard counts actual uses by color when sides swap, including older games", () => {
+  const match = { ...challenge("Jason", "David", "3+2", 1, true), plies: 1 };
+  const rows = ranking([
+    match,
+    { ...match, hintsUsed: { w: 1, b: 0 } },
+    { ...match, w: "David", b: "Jason", hintsUsed: { w: 2, b: 3 } },
+  ]);
+  assert.equal(rows.find((r) => r.name === "Jason")!.hintsUsed, 4);
+  assert.equal(rows.find((r) => r.name === "David")!.hintsUsed, 2);
+  assert.equal(rows.find((r) => r.name === "Keagan")!.hintsUsed, 0);
+});
+
+test("bot results carry only bounded counts, including hints spent before an undo", () => {
+  const g = startBot("Carlos", "Pip", "w", "Untimed", 0, 3);
+  const hint = revealHints(g, ["g1f3", "c2c4"], 1);
+  const undo = takeBack(botPly(hint, { from: "g1", to: "f3" }, 2))!;
+  const report = botReport(endBot(undo, 3, "Resignation"));
+  assert.deepEqual(report.hintsUsed, { w: 1, b: 0 });
+  assert.deepEqual(scoreBotGame("Carlos", report, 4).hintsUsed, { w: 1, b: 0 });
+  for (const w of [-1, 1.5, 4])
+    assert.throws(() => scoreBotGame("Carlos", { ...report, hintsUsed: { w, b: 0 } }, 4));
+});
 
 test("friend hints are off by default, declared in the challenge and limited to the current player", () => {
   const plain = challenge("Brian", "Keagan", "5+3", 1, true);
@@ -103,6 +146,7 @@ test("both sides can spend once per turn, only on legal suggestions, with a one-
   assert.equal(playedHint(reply, 2), undefined);
   assert.equal(canHint(reply), false);
   assert.equal("hints" in botReport(reply), false);
+  assert.deepEqual(botReport(reply).hintsUsed, { w: 1, b: 1 });
   const undo = takeBack(reply)!;
   assert.equal(hintsLeft(undo.hints!, "w"), 0);
   assert.deepEqual(hintsAt(undo), hintsAt(white));

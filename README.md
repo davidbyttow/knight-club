@@ -66,7 +66,9 @@ Choose **Hints per player** when starting a friend or bot game. It starts **Off*
 
 Tap the lightbulb on your turn. Both players see up to three good moves with identical orange arrows, listed in board coordinate order. Choose any move you like. If you follow a suggestion, its arrow stays faintly visible through the next turn. In practice, the bot uses one of its own hints after you use yours. It shows its choices briefly and plays its top move.
 
-Hints leave the clock running once White has moved. A failed search or a result that arrives after the turn changes costs no hint. Takebacks keep spent hints and restore suggestions on the same line. Rematches reset both counters.
+Wait for the arrows before moving. The board locks for your turn while Stockfish calculates, including on other devices in a friend game. The clock keeps running once White has moved. A failed search or a result that arrives after the turn changes costs no hint. Takebacks keep spent hints and restore suggestions on the same line. Rematches reset both counters.
+
+The **Hints** column on the leaderboard counts hints used in completed games. Each set of arrows counts once, even if you choose a different move. Friend totals follow the time control filter. Bot totals are separate and include games recorded since hint tracking began. Tap a player to see both sides’ counts for each game with hints enabled.
 
 Friend games run [Stockfish.js 19 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) on the server and save the same choices for both players. Bot games run the same engine in the browser. The standalone single-thread worker and its WebAssembly file come from the `stockfish@19.0.2` npm package. See the [engine credits and source](public/stockfish/NOTICE.txt) and [GPLv3 license](public/stockfish/Copying.txt).
 
@@ -114,7 +116,7 @@ The multiplayer tests require an isolated local database. They check that the co
 
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
 - `npm run test:hints` exercises the Stockfish worker, arrows and counters in Chromium and mobile WebKit with a simulated club session.
-- `npm run test:friend-hints` checks the server engine and two live boards against the isolated local database with push disabled. It covers shared arrows, simultaneous requests, rematches and moves during analysis.
+- `npm run test:friend-hints` checks the server engine and two live boards against the isolated local database with push disabled. It covers shared arrows, simultaneous requests, rematches, blocked moves during analysis and leaderboard counts.
 - `npm run test:alerts` checks required notification setup and recovery with simulated browser permissions.
 - `npm run test:browser` signs in all five players and checks challenges, simultaneous matches, clocks, takebacks, time gifts, quick chat, standings and history.
 - `npm run test:ongoing` checks avatar persistence, bot results and multiple concurrent games in the local development cluster. Use the local server with push disabled.

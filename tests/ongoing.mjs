@@ -69,7 +69,10 @@ try {
   console.log("25 avatars, cancel, persistence and cross-player sync passed");
 
   await button(c, "Bots").click();
+  await button(c, "2").click();
   await button(c, "Play Pip").click();
+  await c.locator("button.hint-count").click();
+  await c.locator(".hint-arrows .choice").first().waitFor();
   if (first.realtime) await d.locator('.friends .Carlos[data-presence="Playing Pip"]').waitFor();
   const sent = c.waitForRequest(
     (r) => r.url() === url && r.method() === "POST" && r.postDataJSON().action === "bot-result",
@@ -78,6 +81,7 @@ try {
   await c.locator("dialog .primary").click();
   const reported = (await sent).postDataJSON();
   botIds.push(reported.id);
+  assert.deepEqual(reported.hintsUsed, { w: 1, b: 0 });
   await post(c, reported);
   await post(d, reported, 400);
   const won = {
@@ -85,6 +89,7 @@ try {
     id: crypto.randomUUID(),
     bot: "Nova",
     white: false,
+    hintsUsed: { w: 1, b: 2 },
     reason: "Checkmate",
     moves: "f2f3 e7e5 g2g4 d8h4",
   };
@@ -95,10 +100,17 @@ try {
   assert.equal(latest.history.length, first.history.length);
   await refresh(d);
   await button(d, "Leaderboard").tap();
-  await button(d, "View Carlos bot stats").tap();
+  const stats = button(d, "View Carlos bot stats");
+  const previous = first.botResults
+    .filter((g) => g.me === "Carlos")
+    .reduce((sum, g) => sum + (g.hintsUsed?.[g.white ? "w" : "b"] ?? 0), 0);
+  await stats.locator(".hint-total", { hasText: String(previous + 3) }).waitFor();
+  await stats.tap();
   await d.locator(".player-result", { hasText: "Nova · Hard" }).first().waitFor();
   assert.match(await d.locator(".player-results").innerText(), /Win · 1–0/);
   assert.match(await d.locator(".player-results").innerText(), /Loss · 0–1/);
+  assert.match(await d.locator(".player-results").innerText(), /Hints used · Carlos 2 · Nova 1/);
+  assert.equal(await d.locator(".stats-totals strong").last().textContent(), String(previous + 3));
   await shot(d, "bot-stats");
   await d.locator("dialog [aria-label=Close]").tap();
   await d.locator(".bot-stats").screenshot({ path: ".private/bot-stats-table.png" });

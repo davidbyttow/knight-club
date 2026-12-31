@@ -13,6 +13,7 @@ import {
   quickChats,
   giftSeconds,
   giftDisplayMs,
+  hintTimeoutMs,
   opposite,
   remaining,
   runningClock,
@@ -98,6 +99,7 @@ function finish(g: Match, now: number, reason: Reason, winner: Player | null) {
   delete g.takebackResult;
   delete g.chat;
   delete g.gifts;
+  delete g.hintStarted;
 }
 
 export function expire(g: Match, now: number) {
@@ -141,6 +143,7 @@ export function play(
     const updated = revealHints(g, engineMoves, now);
     if (updated === g) throw new ClubError("Hint unavailable. No hint spent.", 503);
     g.hints = updated.hints;
+    delete g.hintStarted;
     return g;
   }
   if (cmd.action === "give-time") {
@@ -185,6 +188,7 @@ export function play(
       // Restart from the stored clocks so the other player recovers the time
       // spent considering the request and both players keep all gifts.
       g.moves.pop();
+      delete g.hintStarted;
       g.clock[turn(g)] -= modes[g.mode][1] * 1000;
       g.rewinds = (g.rewinds ?? 0) + 1;
       g.since = g.moves.length ? now : 0;
@@ -204,6 +208,9 @@ export function play(
   } else if (cmd.action === "move") {
     if (g[c] !== me || cmd.ply !== turnSerial(g))
       throw new ClubError("The position changed. Try again.", 409);
+    if (g.hintStarted !== undefined && now < g.hintStarted + hintTimeoutMs)
+      throw new ClubError("Wait for the hint before moving.", 409);
+    delete g.hintStarted;
     const board = replay(g.moves);
     const { from, to, promotion } = cmd.step || ({} as Step);
     if (
