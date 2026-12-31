@@ -17,6 +17,7 @@
     "test:bots": "node tests/bots.mjs",
     "test:im": "node tests/im.mjs",
     "test:hints": "node tests/hints.mjs",
+    "test:hint-arrows": "node --import tsx tests/hint-arrows.mjs",
     "test:browser": "node --env-file=.env.local tests/browser.mjs",
     "test:presence": "node --env-file=.env.local tests/presence.mjs",
     "test:premove": "node tests/premove.mjs",
