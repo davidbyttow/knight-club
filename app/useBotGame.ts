@@ -13,6 +13,8 @@ import {
   type BotMode,
 } from "../lib/bots";
 import { soundMove } from "./sounds";
+import { analyze } from "../lib/stockfish";
+import { botWantsHint, canHint, hintPreview, hintsAt, revealHints, type HintLimit } from "../lib/hints";
 import { request, RequestError } from "./useClub";
 
 const key = (me: Player) => "bot-game-v1-" + me;
@@ -21,6 +23,7 @@ function restore(me: Player) {
     const saved: BotMatch | null = JSON.parse(sessionStorage.getItem(key(me)) ?? "null");
     if (saved?.me === me && isBot(saved.bot) && saved.status === "active") {
       replay(saved.moves);
+      if (!hintPreview(me)) delete saved.hints;
       return saved;
     }
   } catch {
@@ -85,7 +88,10 @@ export function useBotGame(
 ) {
   const [local, set] = useState<BotMatch>();
   const [paused, pause] = useState<number>();
+  const [hintRequest, setHintRequest] = useState<{ game: BotMatch; failed: boolean }>();
   const game = me && local?.me === me ? local : undefined;
+  const failed = !!game && hintRequest?.game === game && hintRequest.failed;
+  const analyzing = !!game && !failed && (hintRequest?.game === game || botWantsHint(game));
   useEffect(() => {
     set(me ? restore(me) : undefined);
     pause(undefined);
@@ -135,10 +141,17 @@ export function useBotGame(
     }
     let worker: Worker | undefined;
     let reply: ReturnType<typeof setTimeout> | undefined;
-    if (game[color] === game.bot) {
+    let cancelAnalysis: (() => void) | undefined;
+    if (analyzing) {
+      cancelAnalysis = analyze(game.moves, (choices) => {
+        const next = revealHints(game, choices, Date.now());
+        if (next === game) setHintRequest({ game, failed: true });
+        else set((current) => (current === game ? next : current));
+      });
+    } else if (game[color] === game.bot) {
       const position = replay(game.moves);
       const started = performance.now();
-      const respond = (step: Step) => {
+      const respond = (step: Step, delay = 550) => {
         clearTimeout(reply);
         worker?.terminate();
         reply = setTimeout(
@@ -147,7 +160,7 @@ export function useBotGame(
             if (next.moves.length > game.moves.length) playSound(next.moves.at(-1)!.san.includes("x"));
             set((current) => (current === game ? next : current));
           },
-          Math.max(0, 550 - (performance.now() - started)),
+          Math.max(0, delay - (performance.now() - started)),
         );
       };
       // If the worker can't load or search stalls, keep the position playable.
@@ -155,27 +168,34 @@ export function useBotGame(
         const moves = position.moves({ verbose: true });
         respond(moves.find((m) => m.san.endsWith("#")) ?? moves.find((m) => m.captured) ?? moves[0]);
       };
-      try {
-        worker = new Worker(new URL("./bot.worker.ts", import.meta.url));
-        worker.onmessage = ({ data }: MessageEvent<Step>) => respond(data);
-        worker.onerror = fallback;
-        reply = setTimeout(fallback, 5000);
-        worker.postMessage({ fen: position.fen(), bot: game.bot });
-      } catch {
-        fallback();
+      const suggested = hintsAt(game)?.[0];
+      if (suggested) {
+        // Give the player time to see the bot's options before it picks the top move.
+        respond(suggested, 1500);
+      } else {
+        try {
+          worker = new Worker(new URL("./bot.worker.ts", import.meta.url));
+          worker.onmessage = ({ data }: MessageEvent<Step>) => respond(data);
+          worker.onerror = fallback;
+          reply = setTimeout(fallback, 5000);
+          worker.postMessage({ fen: position.fen(), bot: game.bot });
+        } catch {
+          fallback();
+        }
       }
     }
     return () => {
+      cancelAnalysis?.();
       worker?.terminate();
       clearTimeout(reply);
       clearTimeout(deadline);
     };
-  }, [game, interrupted, paused]);
+  }, [game, interrupted, paused, analyzing]);
 
-  function start(bot: Bot, color: Color, mode: BotMode) {
+  function start(bot: Bot, color: Color, mode: BotMode, hints: HintLimit = 0) {
     if (!me) return;
     pause(undefined);
-    set(startBot(me, bot, color, mode, Date.now()));
+    set(startBot(me, bot, color, mode, Date.now(), hints));
     window.scrollTo(0, 0);
   }
 
@@ -184,6 +204,11 @@ export function useBotGame(
     local: game,
     game: interrupted ? undefined : game,
     start,
+    hintStatus: analyzing ? ("thinking" as const) : failed ? ("failed" as const) : undefined,
+    hint:
+      game && game[turn(game)] === me && canHint(game) && !analyzing && !interrupted
+        ? () => setHintRequest({ game, failed: false })
+        : undefined,
     move: (step: Step) => {
       if (game && game[turn(game)] === me) set(botPly(game, step, Date.now()));
     },
@@ -192,7 +217,7 @@ export function useBotGame(
       if (game) set(endBot(game, Date.now(), "Resignation"));
     },
     rematch: () => {
-      if (game) start(game.bot, game.w === me ? "b" : "w", game.mode);
+      if (game) start(game.bot, game.w === me ? "b" : "w", game.mode, game.hints?.limit);
     },
     close: () => {
       set(undefined);

@@ -1,4 +1,5 @@
 import type { Color } from "chess.js";
+import { hintPreview, hintLimits, type HintLimit, type Hints } from "./hints";
 import {
   gameOver,
   modes,
@@ -31,9 +32,17 @@ export type BotMatch = {
   moves: Ply[];
   winner: Player | Bot | null;
   reason: Reason | null;
+  hints?: Hints;
 };
 
-export function startBot(me: Player, bot: Bot, color: Color, mode: BotMode, now: number): BotMatch {
+export function startBot(
+  me: Player,
+  bot: Bot,
+  color: Color,
+  mode: BotMode,
+  now: number,
+  limit: HintLimit = 0,
+): BotMatch {
   const time = mode === "Untimed" ? 0 : modes[mode][0] * 60000;
   return {
     id: crypto.randomUUID(),
@@ -48,6 +57,7 @@ export function startBot(me: Player, bot: Bot, color: Color, mode: BotMode, now:
     moves: [],
     winner: null,
     reason: null,
+    ...(limit && hintLimits.includes(limit) && hintPreview(me) ? { hints: { limit, uses: [] } } : {}),
   };
 }
 

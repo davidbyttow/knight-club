@@ -10,6 +10,7 @@ import {
 } from "react";
 import { SQUARES, type Chess, type Color, type Square, type PieceSymbol } from "chess.js";
 import { Piece, pieceNames } from "./Piece";
+import { HintArrows, type BoardHints } from "./HintArrows";
 import type { Step } from "../lib/chess";
 import { premoveTargets } from "../lib/premove";
 import { ArrowDownUp, RotateCcw, Undo2, X } from "lucide-react";
@@ -43,6 +44,7 @@ type Props = {
   enabled: boolean;
   player?: Color;
   queued?: Step;
+  hints?: BoardHints;
   cancelPremove?: () => void;
   onMove: (step: Step, capture: boolean) => void;
 };
@@ -116,6 +118,7 @@ function Position({
   enabled,
   player,
   queued,
+  hints,
   cancelPremove,
   onMove,
   drop,
@@ -347,6 +350,7 @@ function Position({
         );
       })}
 
+      {hints && <HintArrows hints={hints} flipped={flipped} />}
       {promotion && (
         <div className="promote">
           <section role="dialog" aria-label="Promote pawn">

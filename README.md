@@ -60,6 +60,14 @@ An active bot game stays in the current browser tab through a refresh. A friend�
 
 The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a browser worker. The app checks moves and game outcomes with chess.js.
 
+### Hint preview
+
+David can try **Hints per player** in bot games. It starts **Off**. Pick 1, 2 or 3 to give each side that many hints. Tap the lightbulb beside your name on your turn. Gold shows the best move and blue shows up to two close alternatives. Both sides see the arrows. If you follow one, that arrow stays faintly visible through the other side’s turn.
+
+For the preview, the bot uses one of its own hints after you use yours. It shows its choices briefly and plays the top move. The clocks keep running. Failed searches cost nothing. Undo keeps spent hints and restores the suggestions if you return to the same position. Rematches reset both counters.
+
+Analysis runs on the device using [Stockfish.js 19 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2). The standalone single-thread worker and its WebAssembly file come from the `stockfish@19.0.2` npm package. See the [engine credits and source](public/stockfish/NOTICE.txt) and [GPLv3 license](public/stockfish/Copying.txt).
+
 ## Alerts
 
 When push is configured, Knight Club requires notifications before you can start a game. Setup opens automatically on each device after sign-in or when alerts are off. Choose **Turn on alerts**, then **Allow**. If permission is blocked, allow notifications in settings and return to the app. You can always sign out. Under the bell, tap **Send test notification** to verify delivery to that device. The app confirms when its service worker receives the test. If you see a confirmation but no banner, check the device’s notification settings and Focus mode.
@@ -103,6 +111,7 @@ Run `npm run test:install` to check the public guide, device controls, copy link
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys. For the browser and presence suites, start the local server with `VAPID_PUBLIC_KEY="" npm run dev` so those sessions do not need push subscriptions. Use the normal local keys for the push suite.
 
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
+- `npm run test:hints` exercises the Stockfish worker, arrows and counters in Chromium and mobile WebKit with a simulated club session.
 - `npm run test:alerts` checks required notification setup and recovery with simulated browser permissions.
 - `npm run test:browser` signs in all five players and checks challenges, simultaneous matches, clocks, takebacks, time gifts, quick chat, standings and history.
 - `npm run test:ongoing` checks avatar persistence, bot results and multiple concurrent games in the local development cluster. Use the local server with push disabled.

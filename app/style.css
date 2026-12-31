@@ -337,6 +337,26 @@ nav [aria-current]:after {
   z-index: 4;
   cursor: grabbing;
 }
+.hint-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+.hint-arrows [data-move] {
+  color: #ff9219;
+  opacity: 0.9;
+  filter: drop-shadow(0 1px 2px #472900b3);
+}
+.hint-arrows [data-alternative] {
+  color: #25b6ed;
+  opacity: 0.78;
+}
+.hint-arrows .played {
+  opacity: 0.36;
+}
 .square[data-held] .piece {
   will-change: transform;
   filter: drop-shadow(0 0.65cqw 0.32cqw #17171466);
@@ -635,6 +655,29 @@ dialog .install-link {
 .bot-picker .choices {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+.bot-picker .choices.hint-picker {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (min-width: 851px) {
+  .lobby:has(.hint-picker) .practice {
+    align-self: start;
+  }
+}
+.hint-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hint-heading svg {
+  color: var(--sun);
+}
+.hint-note {
+  margin-top: 9px;
+  font-size: 14px;
+}
+.hint-note a {
+  color: inherit;
 }
 .choices.friends {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1034,6 +1077,76 @@ dialog .install-link {
   align-items: center;
   gap: 7px;
   flex-shrink: 0;
+}
+.hint-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  min-width: 48px;
+  height: 42px;
+  border-radius: 10px;
+  color: var(--sun);
+  background: #423825;
+  font-size: 15px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+button.hint-count:enabled {
+  color: #352407;
+  background: var(--sun);
+  box-shadow: 0 3px #ac7722;
+}
+button.hint-count:enabled:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.hint-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--sun);
+  flex-wrap: wrap;
+}
+.hint-line b {
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: #ffbe68;
+  background: #493724;
+}
+.hint-line b + b {
+  color: #7dd7ff;
+  background: #223e49;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hint-count .lucide-loader-circle {
+    animation: spin 1s linear infinite;
+  }
+}
+@media (max-width: 470px), (min-width: 851px) and (max-width: 990px) {
+  .clock-group:has(.hint-count) .clock {
+    min-width: 78px;
+    padding-inline: 6px;
+    justify-content: center;
+    font-size: 22px;
+  }
+  .clock-group:has(.clock) .hint-count span,
+  .clock-group:has(.hint-count) .clock svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .seat:has(.hint-count + .clock) .avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .seat:has(.hint-count + .clock) .identity {
+    font-size: 14px;
+    gap: 5px;
+  }
 }
 .give-time,
 .request-takeback {

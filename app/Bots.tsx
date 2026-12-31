@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Bot as Robot, Check, Shuffle, Swords } from "lucide-react";
+import { Bot as Robot, Check, Lightbulb, Shuffle, Swords } from "lucide-react";
 import type { Color } from "chess.js";
 import { bots, difficulty, type Bot, type BotMode } from "../lib/bots";
+import { hintLimits, type HintLimit } from "../lib/hints";
 
 export function BotAvatar({ name }: { name: Bot }) {
   const pip = name === "Pip",
@@ -47,12 +48,13 @@ export function BotAvatar({ name }: { name: Bot }) {
   );
 }
 
-export type StartBot = (bot: Bot, color: Color, mode: BotMode) => void;
+export type StartBot = (bot: Bot, color: Color, mode: BotMode, hints: HintLimit) => void;
 const colors = ["White", "Random", "Black"] as const;
-export function BotPicker({ start }: { start: StartBot }) {
+export function BotPicker({ start, previewHints }: { start: StartBot; previewHints: boolean }) {
   const [bot, choose] = useState<Bot>("Pip");
   const [color, side] = useState<(typeof colors)[number]>("White");
   const [mode, time] = useState<BotMode>("Untimed");
+  const [hints, setHints] = useState<HintLimit>(0);
   return (
     <div className="bot-picker">
       <h3>Opponent</h3>
@@ -82,11 +84,34 @@ export function BotPicker({ start }: { start: StartBot }) {
           </button>
         ))}
       </div>
+      {previewHints && (
+        <>
+          <h3 className="hint-heading">
+            <Lightbulb size={16} /> Hints per player
+          </h3>
+          <div className="choices hint-picker" role="group" aria-label="Hints per player">
+            {hintLimits.map((n) => (
+              <button key={n} aria-pressed={hints === n} onClick={() => setHints(n)}>
+                {n || "Off"}
+              </button>
+            ))}
+          </div>
+          {hints > 0 && (
+            <p className="hint-note">
+              Tap the bulb for up to three{" "}
+              <a href="/stockfish/NOTICE.txt" target="_blank" rel="noreferrer">
+                Stockfish
+              </a>{" "}
+              moves. Both sides see the arrows. {bot} uses a hint after you do.
+            </p>
+          )}
+        </>
+      )}
       <button
         className="primary"
         onClick={() => {
           const white = color === "Random" ? Math.random() < 0.5 : color === "White";
-          start(bot, white ? "w" : "b", mode);
+          start(bot, white ? "w" : "b", mode, hints);
         }}
       >
         <Swords size={22} />

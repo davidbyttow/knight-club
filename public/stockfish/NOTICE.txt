@@ -1,0 +1,12 @@
+Knight Club uses Stockfish.js 19 Lite, single-threaded, as a standalone UCI worker.
+The JS and WebAssembly files are unmodified from the stockfish 19.0.2 npm package.
+Stockfish.js (c) 2026 Chess.com, LLC. Stockfish by T. Romstad, M. Costalba,
+J. Kiiski, G. Linscott and other contributors. Lite network by Chris Bao.
+
+License (GPLv3): https://knightclub.app/stockfish/Copying.txt
+Corresponding source with build scripts: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
+Source archive: https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz
+Network: https://tests.stockfishchess.org/nns?network_name=nn-61e7af4bb97d
+Build: node build.js --single-threaded --lite -f
+
+This program comes without any warranty. See Copying.txt for the full license.

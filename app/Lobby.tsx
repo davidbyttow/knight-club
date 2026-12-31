@@ -39,6 +39,7 @@ import { BotStats } from "./Stats";
 import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
 import { BotAvatar, BotPicker, type StartBot } from "./Bots";
 import type { BotMatch } from "../lib/bots";
+import { hintPreview } from "../lib/hints";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
 
@@ -93,7 +94,7 @@ export function NewGame({
             Resume bot game
           </button>
         ) : (
-          <BotPicker start={startBot} />
+          <BotPicker start={startBot} previewHints={hintPreview(data.me)} />
         )
       ) : (
         <>

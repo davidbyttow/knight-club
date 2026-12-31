@@ -11,6 +11,8 @@ import {
   Flag,
   Handshake,
   History,
+  Lightbulb,
+  LoaderCircle,
   MessageCircle,
   Swords,
   Trophy,
@@ -46,6 +48,7 @@ import { Victory } from "./Victory";
 import { Modal } from "./Notifications";
 import { difficulty, isBot, type BotMatch, type Bot } from "../lib/bots";
 import { BotAvatar } from "./Bots";
+import { hintsAt, hintsLeft, playedHint } from "../lib/hints";
 
 // Use the server timestamp so a refresh doesn't replay old messages or gifts.
 export function useRecent(at: number | undefined, offset: number, duration: number) {
@@ -126,6 +129,8 @@ function Seat({
   me,
   offset,
   quick,
+  hint,
+  searching,
 }: {
   game: Match | BotMatch;
   board: Chess;
@@ -133,6 +138,8 @@ function Seat({
   me: Player;
   offset: number;
   quick?: (action: QuickAction) => void;
+  hint?: () => void;
+  searching?: boolean;
 }) {
   const active = game.status === "active" && color === turn(game);
   const running = runningClock(game) === color;
@@ -155,6 +162,8 @@ function Seat({
   const gift = "gifts" in game ? game.gifts?.[color] : undefined;
   const gifted = useRecent(gift?.at, offset, giftDisplayMs);
   const giveLabel = "Give " + name + " " + giftSeconds + " seconds";
+  const count = "bot" in game && game.hints ? hintsLeft(game.hints, color) : undefined;
+  const hintLabel = count + (count === 1 ? " hint left" : " hints left");
   return (
     <div className="seat">
       <span className="identity">
@@ -200,8 +209,26 @@ function Seat({
           </span>
         </span>
       </span>
-      {game.mode !== "Untimed" && (
+      {(game.mode !== "Untimed" || count !== undefined) && (
         <div className="clock-group" data-gifted={gifted || undefined}>
+          {count !== undefined &&
+            (name === me ? (
+              <button
+                className="hint-count"
+                disabled={!hint}
+                aria-label={searching && active ? "Finding hints" : "Use hint, " + hintLabel}
+                title={hintLabel}
+                onClick={hint}
+              >
+                {searching && active ? <LoaderCircle size={18} /> : <Lightbulb size={18} />}
+                <span>Hint</span> {count}
+              </button>
+            ) : (
+              <span className="hint-count" aria-label={name + ", " + hintLabel} title={hintLabel}>
+                {searching && active ? <LoaderCircle size={18} /> : <Lightbulb size={18} />}
+                {count}
+              </span>
+            ))}
           {quick && name !== me && (
             <button
               className="give-time"
@@ -217,10 +244,12 @@ function Seat({
               +{gift?.seconds}s
             </span>
           )}
-          <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
-            <Clock3 size={20} />
-            {formatClock(left)}
-          </span>
+          {game.mode !== "Untimed" && (
+            <span className={"clock" + (running ? " running" : "") + (left < 20000 ? " low" : "")}>
+              <Clock3 size={20} />
+              {formatClock(left)}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -249,6 +278,8 @@ export function Game({
     rematch: () => void;
     draw?: (action: "draw" | "decline") => void;
     undo?: () => void;
+    hint?: () => void;
+    hintStatus?: "thinking" | "failed";
     quick?: (action: QuickAction) => void;
     requestTakeback?: () => void;
     replyTakeback?: (action: TakebackReply, requestId: string) => void;
@@ -290,6 +321,15 @@ export function Game({
   // selected position, even if another move arrives while looking back.
   const pos = Math.min(cursor?.index ?? steps.length, steps.length);
   const lookingBack = pos < steps.length;
+  const hints =
+    "bot" in game && game.hints
+      ? {
+          choices: finished && !lookingBack ? undefined : hintsAt(game, pos),
+          played: playedHint(game, pos),
+        }
+      : undefined;
+  const hint = !lookingBack && !covered && !confirm && !busy ? controls.hint : undefined;
+  const searching = !lookingBack && controls.hintStatus === "thinking";
   const saving = !!pending && busy && !finished;
   const liveBoard = useMemo(() => {
     const b = replay(steps);
@@ -431,6 +471,8 @@ export function Game({
           me={me}
           offset={offset}
           quick={quick}
+          hint={hint}
+          searching={searching}
         />
         <Board
           board={board}
@@ -439,6 +481,7 @@ export function Game({
           enabled={active && !lookingBack && (!busy || !mine)}
           player={active && !lookingBack ? player : undefined}
           queued={lookingBack ? undefined : premove}
+          hints={hints}
           cancelPremove={cancelPremove}
           flipped={flipped}
           onMove={(step, capture) => {
@@ -449,7 +492,16 @@ export function Game({
         {finished && game.winner === me && !review && !lookingBack && !covered && (
           <Victory id={game.id} reason={game.reason} sound={sound} />
         )}
-        <Seat board={board} color={bottom} game={game} me={me} offset={offset} quick={quick} />
+        <Seat
+          board={board}
+          color={bottom}
+          game={game}
+          me={me}
+          offset={offset}
+          quick={quick}
+          hint={hint}
+          searching={searching}
+        />
       </section>
       <div className="rail">
         <section className="card inset game-panel">
@@ -507,6 +559,28 @@ export function Game({
               </button>
             )}
           </div>
+          {hints &&
+            (searching || hints.choices || (!lookingBack && controls.hintStatus === "failed")) && (
+              <div className="hint-line" role="status">
+                <Lightbulb size={17} />
+                {searching ? (
+                  mine ? (
+                    "Finding moves…"
+                  ) : (
+                    bot + " is using a hint…"
+                  )
+                ) : hints.choices ? (
+                  <>
+                    {game[board.turn()] === me ? "Try" : bot + " sees"}
+                    {hints.choices.map((choice) => (
+                      <b key={choice.san}>{choice.san}</b>
+                    ))}
+                  </>
+                ) : (
+                  "Hint unavailable. No hint spent."
+                )}
+              </div>
+            )}
           {showReply && (
             <div className="takeback-result" role="status">
               {reply?.accepted ? "Takeback accepted" : "Takeback declined"}
