@@ -14,7 +14,9 @@ import {
   turnSerial,
   turn,
 } from "./chess";
-import { challenge, ClubError, expire, play } from "./rules";
+import { challenge, ClubError, expire, needsHint, play } from "./rules";
+import { hintTerms } from "./hints";
+import { serverHints } from "./serverStockfish";
 import { supabaseCA } from "./ca";
 import { isAvatar, type AvatarCommand } from "./avatars";
 import type { BotReport, BotResult } from "./bots";
@@ -118,7 +120,10 @@ export function noticeFor(game: Match, action: Command["action"], sender?: Playe
       ...base,
       isTurn: false,
       title: other + " challenged you",
-      body: (game.mode === "24h" ? "24h per move" : game.mode + " blitz") + " · Tap to join the game.",
+      body:
+        (game.mode === "24h" ? "24h per move" : game.mode + " blitz") +
+        (game.hints ? " · " + hintTerms(game.hints.limit) : "") +
+        " · Tap to join the game.",
       expires: game.created + 1800000,
     };
   }
@@ -178,6 +183,14 @@ export async function recordBotGame(me: Player, report: BotReport) {
 
 export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarCommand) {
   const db = database();
+  let engineMoves: string[] | undefined;
+  if (cmd?.action === "hint") {
+    // Only the stored game supplies the position and moves, never the client.
+    const [row] = await db<{ game: Match }[]>`select game from knight_club.matches
+      where id::text=${cmd.id} and status='active' and (game->>'w'=${me} or game->>'b'=${me})`;
+    if (!row) throw new ClubError("Match unavailable.", 404);
+    if (needsHint(row.game, me, cmd.ply, Date.now())) engineMoves = await serverHints(row.game);
+  }
   let changed = false;
   const data = await db.begin(async (sql) => {
     // All players share one small lobby. Serialize creation, acceptance,
@@ -215,7 +228,14 @@ export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarComma
       const [last] = await sql`select game->>'w' as white from knight_club.matches
         where game->>'w' in (${me},${cmd.opponent}) and game->>'b' in (${me},${cmd.opponent})
         order by (game->>'created')::bigint desc limit 1`;
-      match = challenge(me, cmd.opponent, cmd.mode, now, last ? last.white !== me : undefined);
+      match = challenge(
+        me,
+        cmd.opponent,
+        cmd.mode,
+        now,
+        last ? last.white !== me : undefined,
+        cmd.hints,
+      );
       await sql`insert into knight_club.matches (id,game) values (${match.id},${sql.json(match)})`;
       mine.set(match.id, match);
       changed = true;
@@ -244,7 +264,7 @@ export async function club(me: Player, cmd?: Command | ChatReceipt | AvatarComma
         )
           throw new ClubError("This challenge has ended.", 409);
       } else {
-        match = play(match, me, cmd, now);
+        match = play(match, me, cmd, now, engineMoves);
         if (!match || match.status === "finished") mine.delete(cmd.id);
         changed = true;
         if (match) {

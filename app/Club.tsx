@@ -29,6 +29,7 @@ import {
 } from "../lib/chess";
 import { useClub } from "./useClub";
 import { useBotGame } from "./useBotGame";
+import { canHint } from "../lib/hints";
 import { Access } from "./Access";
 import { AppUpdate } from "./AppUpdate";
 import { GameHistory, Invitation, NewGame, Leaderboard, OngoingGames, Standings } from "./Lobby";
@@ -87,6 +88,8 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
     setError,
     sync,
     sendQuick,
+    sendHint,
+    findingHint,
     refresh,
     result,
     setResult,
@@ -324,6 +327,11 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                   move: (step) =>
                     sync({ action: "move", id: humanGame.id, step, ply: turnSerial(humanGame) }),
                   quick: (action) => sendQuick(humanGame.id, action),
+                  hint:
+                    myTurn && !findingHint && canHint(humanGame)
+                      ? () => sendHint(humanGame)
+                      : undefined,
+                  hintStatus: findingHint ? "thinking" : undefined,
                   requestTakeback: () =>
                     sync({ action: "request-takeback", id: humanGame.id, ply: turnSerial(humanGame) }),
                   replyTakeback: (action, requestId) => sync({ action, id: humanGame.id, requestId }),
@@ -331,6 +339,7 @@ export default function Club({ remembered, version }: { remembered: boolean; ver
                     sync({
                       action: "challenge",
                       mode: humanGame.mode,
+                      hints: humanGame.hints?.limit,
                       opponent: opponent(humanGame, data.me),
                     }),
                   resign: () => sync({ action: "resign", id: humanGame.id }),

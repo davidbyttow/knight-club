@@ -22,7 +22,8 @@
     "test:push": "node --env-file=.env.local tests/push.mjs",
     "test:updates": "node tests/updates.mjs",
     "test:ongoing": "node --env-file=.env.local tests/ongoing.mjs",
-    "test:install": "node tests/install.mjs"
+    "test:install": "node tests/install.mjs",
+    "test:friend-hints": "node --env-file=.env.local tests/friend-hints.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito-sans": "5.3.1",

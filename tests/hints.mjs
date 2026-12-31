@@ -66,10 +66,11 @@ async function run(engine, phone) {
     await sign();
     await click("Bots");
     await button("Play Pip").waitFor();
-    assert.equal(await picker.count(), 0);
+    assert.ok(await picker.isVisible());
     me = "David";
     await sign();
-    assert.equal(await picker.count(), 0);
+    await picker.waitFor();
+    assert.equal(await button("Off").getAttribute("aria-pressed"), "true");
     await click("Bots");
     assert.equal(await button("Off").getAttribute("aria-pressed"), "true");
     assert.equal(await picker.locator("button").count(), 4);

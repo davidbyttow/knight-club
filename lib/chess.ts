@@ -1,6 +1,7 @@
 import { Chess, type Color, type Square } from "chess.js";
 import type { AvatarId } from "./avatars";
 import type { Bot, BotResult } from "./bots";
+import type { HintLimit, Hints } from "./hints";
 
 export const players = ["David", "Carlos", "Jason", "Brian", "Keagan"] as const;
 export type Player = (typeof players)[number];
@@ -59,6 +60,7 @@ export type Match = {
   since: number;
   clock: Record<Color, number>;
   moves: Ply[];
+  hints?: Hints;
   winner: Player | null;
   reason: Reason | null;
   offer: Player | null;
@@ -73,7 +75,8 @@ export type Summary = Pick<
   "id" | "w" | "b" | "mode" | "winner" | "reason" | "started" | "ended"
 > & { plies: number };
 export type Command =
-  | { action: "challenge"; opponent: Player; mode: Mode }
+  | { action: "challenge"; opponent: Player; mode: Mode; hints?: HintLimit }
+  | { action: "hint"; id: string; ply: number }
   | { action: "accept" | "cancel" | "start" | "resign" | "draw" | "decline" | "review"; id: string }
   | ({ id: string } & QuickAction)
   | { action: "request-takeback"; id: string; ply: number }

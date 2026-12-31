@@ -162,7 +162,7 @@ function Seat({
   const gift = "gifts" in game ? game.gifts?.[color] : undefined;
   const gifted = useRecent(gift?.at, offset, giftDisplayMs);
   const giveLabel = "Give " + name + " " + giftSeconds + " seconds";
-  const count = "bot" in game && game.hints ? hintsLeft(game.hints, color) : undefined;
+  const count = game.hints ? hintsLeft(game.hints, color) : undefined;
   const hintLabel = count + (count === 1 ? " hint left" : " hints left");
   return (
     <div className="seat">
@@ -321,16 +321,16 @@ export function Game({
   // selected position, even if another move arrives while looking back.
   const pos = Math.min(cursor?.index ?? steps.length, steps.length);
   const lookingBack = pos < steps.length;
+  const saving = !!pending && busy && !finished;
   const hints =
-    "bot" in game && game.hints
+    game.hints && !saving
       ? {
           choices: finished && !lookingBack ? undefined : hintsAt(game, pos),
           played: playedHint(game, pos),
         }
       : undefined;
   const hint = !lookingBack && !covered && !confirm && !busy ? controls.hint : undefined;
-  const searching = !lookingBack && controls.hintStatus === "thinking";
-  const saving = !!pending && busy && !finished;
+  const searching = !lookingBack && !saving && !hints?.choices && controls.hintStatus === "thinking";
   const liveBoard = useMemo(() => {
     const b = replay(steps);
     if (pending && saving) {
@@ -567,11 +567,11 @@ export function Game({
                   mine ? (
                     "Finding moves…"
                   ) : (
-                    bot + " is using a hint…"
+                    rival + " is using a hint…"
                   )
                 ) : hints.choices ? (
                   <>
-                    {game[board.turn()] === me ? "Try" : bot + " sees"}
+                    {game[board.turn()] === me ? "Try" : game[board.turn()] + " sees"}
                     {hints.choices.map((choice) => (
                       <b key={choice.san}>{choice.san}</b>
                     ))}

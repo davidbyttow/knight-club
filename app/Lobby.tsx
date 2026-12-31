@@ -6,6 +6,7 @@ import {
   Clock3,
   CalendarDays,
   Layers,
+  Lightbulb,
   Plus,
   Copy,
   History,
@@ -39,7 +40,8 @@ import { BotStats } from "./Stats";
 import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
 import { BotAvatar, BotPicker, type StartBot } from "./Bots";
 import type { BotMatch } from "../lib/bots";
-import { hintPreview } from "../lib/hints";
+import { hintTerms, type HintLimit } from "../lib/hints";
+import { HintPicker } from "./HintPicker";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
 
@@ -72,6 +74,7 @@ export function NewGame({
   const others = players.filter((p) => p !== data.me);
   const [rival, choose] = useState<Player>(others[0]);
   const [mode, time] = useState<Mode>("3+2");
+  const [hints, setHints] = useState<HintLimit>(0);
   return (
     <section className="card inset new-game">
       <div className="title">
@@ -94,7 +97,7 @@ export function NewGame({
             Resume bot game
           </button>
         ) : (
-          <BotPicker start={startBot} previewHints={hintPreview(data.me)} />
+          <BotPicker start={startBot} />
         )
       ) : (
         <>
@@ -139,10 +142,11 @@ export function NewGame({
               </button>
             ))}
           </div>
+          <HintPicker value={hints} choose={setHints} />
           <button
             disabled={busy}
             className="primary"
-            onClick={() => send({ action: "challenge", opponent: rival, mode })}
+            onClick={() => send({ action: "challenge", opponent: rival, mode, hints })}
           >
             <Swords size={22} />
             Challenge {rival}
@@ -175,7 +179,13 @@ export function Invitation({ data, busy, send }: Actions) {
       try {
         await navigator.share({
           title: "Knight Club",
-          text: data.me + " challenged you to " + formatMode(g.mode) + " chess.",
+          text:
+            data.me +
+            " challenged you to " +
+            formatMode(g.mode) +
+            " chess" +
+            (g.hints ? " with " + hintTerms(g.hints.limit) : "") +
+            ".",
           url: link,
         });
         return;
@@ -198,6 +208,11 @@ export function Invitation({ data, busy, send }: Actions) {
         {g.mode === "24h" ? <CalendarDays size={16} /> : <Zap size={16} fill="currentColor" />}{" "}
         {formatMode(g.mode)}
       </span>
+      {g.hints && (
+        <div className="invite-hints">
+          <Lightbulb size={16} /> {hintTerms(g.hints.limit)} · Both players see the arrows
+        </div>
+      )}
       <h1>
         {ready || sent ? (
           <>
@@ -317,6 +332,7 @@ export function OngoingGames({
                 </strong>
                 <small>
                   {g.mode} · {side(g, data.me) === "w" ? "White" : "Black"}
+                  {g.hints && " · " + hintTerms(g.hints.limit)}
                   {move &&
                     " · " + Math.ceil(g.moves.length / 2) + (turn(g) === "w" ? "…" : ".") + move.san}
                 </small>

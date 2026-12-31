@@ -14,14 +14,7 @@ import {
 } from "../lib/bots";
 import { soundMove } from "./sounds";
 import { analyze } from "../lib/stockfish";
-import {
-  botHintMove,
-  botWantsHint,
-  canHint,
-  hintPreview,
-  revealHints,
-  type HintLimit,
-} from "../lib/hints";
+import { botHintMove, botWantsHint, canHint, revealHints, type HintLimit } from "../lib/hints";
 import { request, RequestError } from "./useClub";
 
 const key = (me: Player) => "bot-game-v1-" + me;
@@ -30,7 +23,6 @@ function restore(me: Player) {
     const saved: BotMatch | null = JSON.parse(sessionStorage.getItem(key(me)) ?? "null");
     if (saved?.me === me && isBot(saved.bot) && saved.status === "active") {
       replay(saved.moves);
-      if (!hintPreview(me)) delete saved.hints;
       return saved;
     }
   } catch {

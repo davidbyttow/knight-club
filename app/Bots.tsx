@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Bot as Robot, Check, Lightbulb, Shuffle, Swords } from "lucide-react";
+import { Bot as Robot, Check, Shuffle, Swords } from "lucide-react";
 import type { Color } from "chess.js";
 import { bots, difficulty, type Bot, type BotMode } from "../lib/bots";
-import { hintLimits, type HintLimit } from "../lib/hints";
+import type { HintLimit } from "../lib/hints";
+import { HintPicker } from "./HintPicker";
 
 export function BotAvatar({ name }: { name: Bot }) {
   const pip = name === "Pip",
@@ -50,7 +51,7 @@ export function BotAvatar({ name }: { name: Bot }) {
 
 export type StartBot = (bot: Bot, color: Color, mode: BotMode, hints: HintLimit) => void;
 const colors = ["White", "Random", "Black"] as const;
-export function BotPicker({ start, previewHints }: { start: StartBot; previewHints: boolean }) {
+export function BotPicker({ start }: { start: StartBot }) {
   const [bot, choose] = useState<Bot>("Pip");
   const [color, side] = useState<(typeof colors)[number]>("White");
   const [mode, time] = useState<BotMode>("Untimed");
@@ -84,29 +85,7 @@ export function BotPicker({ start, previewHints }: { start: StartBot; previewHin
           </button>
         ))}
       </div>
-      {previewHints && (
-        <>
-          <h3 className="hint-heading">
-            <Lightbulb size={16} /> Hints per player
-          </h3>
-          <div className="choices hint-picker" role="group" aria-label="Hints per player">
-            {hintLimits.map((n) => (
-              <button key={n} aria-pressed={hints === n} onClick={() => setHints(n)}>
-                {n || "Off"}
-              </button>
-            ))}
-          </div>
-          {hints > 0 && (
-            <p className="hint-note">
-              Tap the bulb for up to three unranked moves from{" "}
-              <a href="/stockfish/NOTICE.txt" target="_blank" rel="noreferrer">
-                Stockfish
-              </a>
-              . Both sides see the arrows. {bot} uses a hint after you do.
-            </p>
-          )}
-        </>
-      )}
+      <HintPicker value={hints} choose={setHints} bot={bot} />
       <button
         className="primary"
         onClick={() => {

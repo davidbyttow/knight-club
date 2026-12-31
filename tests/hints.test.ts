@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { botPly, botReport, endBot, startBot, takeBack } from "../lib/bots";
+import { remaining, turnSerial } from "../lib/chess";
+import { challenge, needsHint, play } from "../lib/rules";
+import { noticeFor } from "../lib/server";
 import {
   botHintMove,
   botWantsHint,
@@ -13,16 +16,68 @@ import {
 } from "../lib/hints";
 import { readVariation, suggestions } from "../lib/stockfish";
 
-test("hint preview defaults off and is limited to David's bot games", () => {
+test("friend hints are off by default, declared in the challenge and limited to the current player", () => {
+  const plain = challenge("Brian", "Keagan", "5+3", 1, true);
+  assert.equal(plain.hints, undefined);
+  assert.doesNotMatch(noticeFor(plain, "challenge")!.body, /hint/);
+  plain.status = "active";
+  assert.throws(() => needsHint(plain, "Brian", 0, 2), { status: 409 });
+  for (const limit of [1, 2, 3] as const) {
+    const g = challenge("Keagan", "Jason", "5+3", 1, true, limit);
+    assert.match(noticeFor(g, "challenge")!.body, new RegExp(limit + " hints? each"));
+    assert.throws(() => needsHint(g, g.w, 0, 2), { status: 409 });
+    play(g, g.b, { action: "accept", id: g.id }, 2);
+    play(g, g.w, { action: "start", id: g.id }, 3);
+    assert.throws(() => needsHint(g, g.b, 0, 4), { status: 409 });
+    assert.throws(() => needsHint(g, g.w, 1, 4), { status: 409 });
+    const request = { action: "hint", id: g.id, ply: 0, choices: ["f2f3"] } as const;
+    assert.throws(() => play(g, "Carlos", request, 4, ["e2e4"]), { status: 404 });
+    assert.throws(() => play(g, g.w, request, 4), { status: 503 });
+    assert.throws(() => play(g, g.w, request, 4, ["e2e6"]), { status: 503 });
+    assert.equal(g.hints!.uses.length, 0);
+    play(g, g.w, request, 5, ["e2e4", "d2d4"]);
+    assert.equal(g.since, 0);
+    assert.equal(noticeFor(g, "hint"), undefined);
+    assert.equal(needsHint(g, g.w, 0, 6), false);
+    play(g, g.w, request, 7, ["c2c4"]);
+    assert.deepEqual(g.hints!.uses[0].choices.map(uci), ["d2d4", "e2e4"]);
+    assert.equal(hintsLeft(g.hints!, "w"), limit - 1);
+    assert.equal(hintsLeft(g.hints!, "b"), limit);
+  }
+});
+
+test("friend takebacks preserve spending and reject stale results, even after replay", () => {
+  const g = challenge("Carlos", "Brian", "24h", 1, true, 1);
+  const { id } = g;
+  play(g, g.b, { action: "accept", id }, 2);
+  const request = { action: "hint", id, ply: 0 } as const;
+  const move = { action: "move", id, ply: 0, step: { from: "e2", to: "e4" } } as const;
+  play(g, g.w, request, 3, ["e2e4"]);
+  play(g, g.w, move, 4);
+  assert.equal(playedHint(g, 1)?.move.san, "e4");
+  play(g, g.b, { ...request, ply: 1 }, 2004, ["c7c5"]);
+  assert.equal(remaining(g, "b", 2004), 86400000 - 2000);
+  play(g, g.w, { action: "request-takeback", id, ply: 1 }, 2005);
+  play(g, g.b, { action: "accept-takeback", id, requestId: g.takeback!.id }, 2006);
+  assert.equal(hintsAt(g)?.[0].san, "e4");
+  assert.throws(() => play(g, g.w, request, 2007, ["d2d4"]), { status: 409 });
+  play(g, g.w, { ...move, ply: turnSerial(g), step: { from: "d2", to: "d4" } }, 2008);
+  assert.equal(playedHint(g, 1), undefined);
+  assert.equal(hintsAt(g), undefined);
+  assert.throws(() => needsHint(g, g.b, turnSerial(g), 2009), { status: 409 });
+  assert.equal(g.hints!.uses.length, 2);
+});
+
+test("bot hints default off and every player can opt in", () => {
   for (const game of [
     startBot("David", "Pip", "w", "Untimed", 0),
     startBot("David", "Pip", "w", "Untimed", 0, 0),
-    startBot("Jason", "Pip", "w", "Untimed", 0, 3),
   ]) {
     assert.equal(game.hints, undefined);
     assert.equal(canHint(game), false);
     assert.equal(revealHints(game, ["e2e4"], 1), game);
   }
+  assert.equal(startBot("Jason", "Pip", "w", "Untimed", 0, 3).hints?.limit, 3);
 });
 
 test("both sides can spend once per turn, only on legal suggestions, with a one-ply trace", () => {

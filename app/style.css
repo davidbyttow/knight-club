@@ -652,8 +652,22 @@ dialog .install-link {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.bot-picker .choices.hint-picker {
+.choices.hint-picker {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.new-game .choices.hint-picker button {
+  height: 44px;
+  font-size: 15px;
+}
+.invite-hints {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 9px 0;
+  font-size: 14px;
+  color: var(--sun);
 }
 @media (min-width: 851px) {
   .lobby:has(.hint-picker) .practice {
@@ -1127,6 +1141,22 @@ button.hint-count:enabled:active {
   }
   .clock-group:has(.clock) .hint-count span,
   .clock-group:has(.hint-count) .clock svg {
+    display: none;
+  }
+  .clock-group:has(.hint-count + .give-time) {
+    gap: 4px;
+  }
+  .clock-group:has(.give-time) .hint-count {
+    min-width: 38px;
+    padding: 0 5px;
+    gap: 2px;
+  }
+  .seat:has(.hint-count + .give-time) .turn-badge {
+    font-size: 11px;
+    margin-left: 0;
+    padding: 3px 5px;
+  }
+  .seat:has(.hint-count + .give-time) .turn-badge::before {
     display: none;
   }
 }

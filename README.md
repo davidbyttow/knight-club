@@ -60,13 +60,15 @@ An active bot game stays in the current browser tab through a refresh. A friendâ
 
 The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a browser worker. The app checks moves and game outcomes with chess.js.
 
-### Hint preview
+## Hints
 
-David can try **Hints per player** in bot games. It starts **Off**. Pick 1, 2 or 3 to give each side that many hints. Tap the lightbulb beside your name on your turn. Both sides see up to three good moves with identical orange arrows. The list follows board coordinates and gives no ranking. Choose any move you like. If you follow a suggestion, its arrow stays faintly visible through the other sideâ€™s turn.
+Choose **Hints per player** when starting a friend or bot game. It starts **Off**. Pick 1, 2 or 3 to give each side that many hints for the game. Your friend sees the allowance before accepting. Each player has a separate counter next to their name.
 
-For the preview, the bot uses one of its own hints after you use yours. It shows its choices briefly and plays the top move. The clocks keep running. Failed searches cost nothing. Undo keeps spent hints and restores the suggestions if you return to the same position. Rematches reset both counters.
+Tap the lightbulb on your turn. Both players see up to three good moves with identical orange arrows, listed in board coordinate order. Choose any move you like. If you follow a suggestion, its arrow stays faintly visible through the next turn. In practice, the bot uses one of its own hints after you use yours. It shows its choices briefly and plays its top move.
 
-Analysis runs on the device using [Stockfish.js 19 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2). The standalone single-thread worker and its WebAssembly file come from the `stockfish@19.0.2` npm package. See the [engine credits and source](public/stockfish/NOTICE.txt) and [GPLv3 license](public/stockfish/Copying.txt).
+Hints leave the clock running once White has moved. A failed search or a result that arrives after the turn changes costs no hint. Takebacks keep spent hints and restore suggestions on the same line. Rematches reset both counters.
+
+Friend games run [Stockfish.js 19 Lite](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) on the server and save the same choices for both players. Bot games run the same engine in the browser. The standalone single-thread worker and its WebAssembly file come from the `stockfish@19.0.2` npm package. See the [engine credits and source](public/stockfish/NOTICE.txt) and [GPLv3 license](public/stockfish/Copying.txt).
 
 ## Alerts
 
@@ -112,6 +114,7 @@ The multiplayer tests require an isolated local database. They check that the co
 
 - `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
 - `npm run test:hints` exercises the Stockfish worker, arrows and counters in Chromium and mobile WebKit with a simulated club session.
+- `npm run test:friend-hints` checks the server engine and two live boards against the isolated local database with push disabled. It covers shared arrows, simultaneous requests, rematches and moves during analysis.
 - `npm run test:alerts` checks required notification setup and recovery with simulated browser permissions.
 - `npm run test:browser` signs in all five players and checks challenges, simultaneous matches, clocks, takebacks, time gifts, quick chat, standings and history.
 - `npm run test:ongoing` checks avatar persistence, bot results and multiple concurrent games in the local development cluster. Use the local server with push disabled.

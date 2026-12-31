@@ -1,4 +1,5 @@
 import { randomUUID, randomInt } from "node:crypto";
+import { canHint, hintLimits, hintsAt, revealHints, type HintLimit } from "./hints";
 import {
   type Match,
   type Player,
@@ -37,7 +38,9 @@ export function challenge(
   mode: Mode,
   now: number,
   white = randomInt(2) === 0,
+  hints: HintLimit = 0,
 ): Match {
+  if (!hintLimits.includes(hints)) throw new ClubError("Choose 0 to 3 hints per player.");
   if (
     !players.includes(opponent) ||
     opponent === creator ||
@@ -63,7 +66,24 @@ export function challenge(
     winner: null,
     reason: null,
     offer: null,
+    ...(hints ? { hints: { limit: hints, uses: [] } } : {}),
   };
+}
+
+// Check both before starting the engine and under the write lock once it returns.
+// A second tab may already have revealed this position while we were searching.
+export function needsHint(g: Match, me: Player, ply: number, now: number) {
+  if (
+    g.status !== "active" ||
+    g[turn(g)] !== me ||
+    turnSerial(g) !== ply ||
+    remaining(g, turn(g), now) <= 0
+  ) {
+    throw new ClubError("Hints are only available on your current turn.", 409);
+  }
+  if (hintsAt(g)) return false;
+  if (!canHint(g)) throw new ClubError("No hints available for this game.", 409);
+  return true;
 }
 
 function finish(g: Match, now: number, reason: Reason, winner: Player | null) {
@@ -98,6 +118,7 @@ export function play(
   me: Player,
   cmd: Exclude<Command, { action: "challenge" }>,
   now: number,
+  engineMoves: string[] = [],
 ) {
   if (cmd.id !== g.id || (me !== g.w && me !== g.b)) throw new ClubError("Match unavailable.", 404);
   if (expire(g, now)) return g;
@@ -115,6 +136,13 @@ export function play(
     throw new ClubError("The game hasn't started.");
   }
   if (g.status !== "active") throw new ClubError("This game is over.");
+  if (cmd.action === "hint") {
+    if (!needsHint(g, me, cmd.ply, now)) return g;
+    const updated = revealHints(g, engineMoves, now);
+    if (updated === g) throw new ClubError("Hint unavailable. No hint spent.", 503);
+    g.hints = updated.hints;
+    return g;
+  }
   if (cmd.action === "give-time") {
     const recipient = opposite(side(g, me));
     g.clock[recipient] += giftSeconds * 1000;

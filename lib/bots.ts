@@ -1,5 +1,5 @@
 import type { Color } from "chess.js";
-import { hintPreview, hintLimits, type HintLimit, type Hints } from "./hints";
+import { hintLimits, type HintLimit, type Hints } from "./hints";
 import {
   gameOver,
   modes,
@@ -57,7 +57,7 @@ export function startBot(
     moves: [],
     winner: null,
     reason: null,
-    ...(limit && hintLimits.includes(limit) && hintPreview(me) ? { hints: { limit, uses: [] } } : {}),
+    ...(limit && hintLimits.includes(limit) ? { hints: { limit, uses: [] } } : {}),
   };
 }
 

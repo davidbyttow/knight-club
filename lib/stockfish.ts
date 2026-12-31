@@ -36,10 +36,32 @@ export function suggestions(best: string, variations: Map<number, Analysis>) {
   return result;
 }
 
+// Both worker transports run the same search against the full move history.
+export function stockfishSession(
+  moves: Step[],
+  send: (command: string) => void,
+  finish: (moves: string[]) => void,
+) {
+  const variations = new Map<number, Analysis>();
+  return (data: string) => {
+    if (data === "uciok") {
+      send("setoption name MultiPV value 3");
+      send("isready");
+    } else if (data === "readyok") {
+      send("position startpos" + (moves.length ? " moves " + line(moves) : ""));
+      send("go movetime 1800");
+    } else if (data.startsWith("bestmove ")) {
+      finish(suggestions(data.split(" ")[1], variations));
+    } else {
+      const entry = readVariation(data);
+      if (entry) variations.set(entry.rank, entry);
+    }
+  };
+}
+
 // A fresh, single-threaded worker per request keeps analysis off the UI thread.
 // Terminating it cancels the CPU work too, even when a move arrives mid-search.
 export function analyze(moves: Step[], done: (candidates: string[]) => void) {
-  const variations = new Map<number, Analysis>();
   let worker: Worker | undefined;
   let stopped = false;
   const deadline = setTimeout(() => finish([]), 12000);
@@ -57,20 +79,9 @@ export function analyze(moves: Step[], done: (candidates: string[]) => void) {
     const engine = new Worker("/stockfish/stockfish-19-lite-single.js");
     worker = engine;
     engine.onerror = engine.onmessageerror = () => finish([]);
+    const receive = stockfishSession(moves, (command) => engine.postMessage(command), finish);
     engine.onmessage = ({ data }: MessageEvent<string>) => {
-      if (stopped || typeof data !== "string") return;
-      if (data === "uciok") {
-        engine.postMessage("setoption name MultiPV value 3");
-        engine.postMessage("isready");
-      } else if (data === "readyok") {
-        engine.postMessage("position startpos" + (moves.length ? " moves " + line(moves) : ""));
-        engine.postMessage("go movetime 1800");
-      } else if (data.startsWith("bestmove ")) {
-        finish(suggestions(data.split(" ")[1], variations));
-      } else {
-        const entry = readVariation(data);
-        if (entry) variations.set(entry.rank, entry);
-      }
+      if (!stopped && typeof data === "string") receive(data);
     };
     engine.postMessage("uci");
   } catch {

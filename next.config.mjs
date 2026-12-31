@@ -2,6 +2,9 @@ export default {
   devIndicators: false,
   poweredByHeader: false,
   serverExternalPackages: ["postgres", "web-push"],
+  outputFileTracingIncludes: {
+    "/api/club": ["./public/stockfish/stockfish-19-lite-single.*"],
+  },
   async headers() {
     return [
       {
