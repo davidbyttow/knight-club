@@ -101,16 +101,14 @@ try {
   await refresh(d);
   await button(d, "Leaderboard").tap();
   const stats = button(d, "View Carlos bot stats");
-  const previous = first.botResults
-    .filter((g) => g.me === "Carlos")
-    .reduce((sum, g) => sum + (g.hintsUsed?.[g.white ? "w" : "b"] ?? 0), 0);
-  await stats.locator(".hint-total", { hasText: String(previous + 3) }).waitFor();
+  await stats.waitFor();
+  assert.doesNotMatch(await d.locator(".bot-stats").innerText(), /hint/i);
   await stats.tap();
   await d.locator(".player-result", { hasText: "Nova · Hard" }).first().waitFor();
   assert.match(await d.locator(".player-results").innerText(), /Win · 1–0/);
   assert.match(await d.locator(".player-results").innerText(), /Loss · 0–1/);
   assert.match(await d.locator(".player-results").innerText(), /Hints used · Carlos 2 · Nova 1/);
-  assert.equal(await d.locator(".stats-totals strong").last().textContent(), String(previous + 3));
+  assert.equal(await d.locator(".stats-totals strong").count(), 3);
   await shot(d, "bot-stats");
   await d.locator("dialog [aria-label=Close]").tap();
   await d.locator(".bot-stats").screenshot({ path: ".private/bot-stats-table.png" });

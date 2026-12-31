@@ -48,7 +48,8 @@ import { Victory } from "./Victory";
 import { Modal } from "./Notifications";
 import { difficulty, isBot, type BotMatch, type Bot } from "../lib/bots";
 import { BotAvatar } from "./Bots";
-import { hintsAt, hintsLeft, playedHint } from "../lib/hints";
+import { hintCounts, hintsAt, hintsLeft, playedHint } from "../lib/hints";
+import { HintRecap } from "./HintRecap";
 
 // Use the server timestamp so a refresh doesn't replay old messages or gifts.
 export function useRecent(at: number | undefined, offset: number, duration: number) {
@@ -162,7 +163,7 @@ function Seat({
   const gift = "gifts" in game ? game.gifts?.[color] : undefined;
   const gifted = useRecent(gift?.at, offset, giftDisplayMs);
   const giveLabel = "Give " + name + " " + giftSeconds + " seconds";
-  const count = game.hints ? hintsLeft(game.hints, color) : undefined;
+  const count = game.status === "active" && game.hints ? hintsLeft(game.hints, color) : undefined;
   const hintLabel = count + (count === 1 ? " hint left" : " hints left");
   return (
     <div className="seat">
@@ -561,6 +562,7 @@ export function Game({
               </button>
             )}
           </div>
+          {finished && <HintRecap first={game.w} second={game.b} used={hintCounts(game.hints)} />}
           {hints &&
             (searching || hints.choices || (!lookingBack && controls.hintStatus === "failed")) && (
               <div className="hint-line" role="status">
@@ -573,7 +575,11 @@ export function Game({
                   )
                 ) : hints.choices ? (
                   <>
-                    {game[board.turn()] === me ? "Try" : game[board.turn()] + " sees"}
+                    {lookingBack
+                      ? game[board.turn()] + " saw"
+                      : game[board.turn()] === me
+                        ? "Try"
+                        : game[board.turn()] + " sees"}
                     {hints.choices.map((choice) => (
                       <b key={choice.san}>{choice.san}</b>
                     ))}

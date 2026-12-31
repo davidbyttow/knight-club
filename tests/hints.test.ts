@@ -9,6 +9,7 @@ import {
   botHintMove,
   botWantsHint,
   canHint,
+  hintCounts,
   hintsAt,
   hintsLeft,
   playedHint,
@@ -36,16 +37,16 @@ test("only the searching turn is locked and an abandoned search expires without 
   assert.equal(g.moves.length, 1);
 });
 
-test("leaderboard counts actual uses by color when sides swap, including older games", () => {
+test("standings omit hints even when match recaps have counts", () => {
   const match = { ...challenge("Jason", "David", "3+2", 1, true), plies: 1 };
   const rows = ranking([
     match,
     { ...match, hintsUsed: { w: 1, b: 0 } },
     { ...match, w: "David", b: "Jason", hintsUsed: { w: 2, b: 3 } },
   ]);
-  assert.equal(rows.find((r) => r.name === "Jason")!.hintsUsed, 4);
-  assert.equal(rows.find((r) => r.name === "David")!.hintsUsed, 2);
-  assert.equal(rows.find((r) => r.name === "Keagan")!.hintsUsed, 0);
+  assert.ok(rows.every((row) => !("hintsUsed" in row)));
+  assert.equal(hintCounts(match.hints), null);
+  assert.deepEqual(hintCounts({ limit: 3, uses: [] }), { w: 0, b: 0 });
 });
 
 test("bot results carry only bounded counts, including hints spent before an undo", () => {

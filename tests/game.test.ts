@@ -266,7 +266,6 @@ test("checkmate, replay and standings agree", () => {
     wins: 1,
     losses: 0,
     draws: 0,
-    hintsUsed: 0,
   });
 });
 test("draw agreement, resigning and automatic repetition", () => {

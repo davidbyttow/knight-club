@@ -138,6 +138,11 @@ try {
   await post(w, { action: "resign", id });
   assert.deepEqual((await get(w)).history.find((g) => g.id === id).hintsUsed, { w: 1, b: 1 });
   await refresh(d);
+  assert.equal(
+    await d.locator(".game-panel .result-hints").innerText(),
+    "Hints used · " + game.w + " 1 · " + game.b + " 1",
+  );
+  assert.equal(await d.locator(".seat .hint-count").count(), 0);
   await button(d, "Rematch").click();
   await button(d, "Share link").waitFor();
   const next = (await get(d)).match;
@@ -169,36 +174,37 @@ try {
   await post(white, { action: "resign", id: daily.id });
   const history = (await get(white)).history;
   assert.deepEqual(history.find((g) => g.id === daily.id).hintsUsed, { w: 1, b: 0 });
-  const totals = (name, mode) =>
-    history
-      .filter((g) => !mode || g.mode === mode)
-      .reduce(
-        (n, g) => n + (name === g.w ? (g.hintsUsed?.w ?? 0) : name === g.b ? (g.hintsUsed?.b ?? 0) : 0),
-        0,
-      );
+  const recap = "Hints used · " + daily.w + " 1 · " + daily.b + " 0";
   for (const p of [d, j]) {
     await p.goto(root);
+    await p.locator(".standings.mini").waitFor();
+    assert.doesNotMatch(await p.locator(".standings.mini").innerText(), /hint/i);
     await button(p, "Leaderboard").click();
     const row = (name) =>
       p.locator(".standings .table-row").filter({ has: p.locator(".avatar." + name) });
-    for (const name of [daily.w, daily.b]) {
-      assert.equal(await row(name).locator(".hint-total").textContent(), String(totals(name)));
-    }
+    assert.doesNotMatch(await p.locator("main.stats").innerText(), /hint/i);
     await shot(p, p === d ? "hint-leaderboard" : "hint-leaderboard-small");
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await p.getByLabel("Leaderboard time control").selectOption("24h");
     await p.getByLabel("Rank players by").selectOption("time");
-    for (const name of [daily.w, daily.b]) {
-      assert.equal(await row(name).locator(".hint-total").textContent(), String(totals(name, "24h")));
-    }
+    assert.doesNotMatch(await p.locator(".ranked-time").innerText(), /hint/i);
     await row(daily.w).click();
     await p.locator(".stats-tabs").getByText("Friends").click();
-    assert.equal(await p.locator(".stats-totals strong").last().textContent(), String(totals(daily.w)));
-    assert.equal(
-      await p.locator(".result-hints").first().innerText(),
-      "Hints used · " + daily.w + " 1 · " + daily.b + " 0",
-    );
+    assert.doesNotMatch(await p.locator(".stats-totals").innerText(), /hint/i);
+    assert.equal(await p.locator(".player-result .result-hints").first().innerText(), recap);
     if (p === j) await shot(p, "hint-profile");
+    await p.locator("dialog [aria-label=Close]").click();
+    await button(p, "History").click();
+    const latest = p.locator(".record").first();
+    assert.equal(await latest.locator(".result-hints").innerText(), recap);
+    if (p === j) await shot(p, "history-recaps");
+    await latest.click();
+    assert.equal(await p.locator(".game-panel .result-hints").innerText(), recap);
+    await button(p, "Previous").click();
+    await p.locator(".hint-arrows .choice").first().waitFor();
+    assert.ok((await p.locator(".hint-line").innerText()).startsWith(daily.w + " saw"));
+    assert.equal(await p.locator(".game-panel .result-hints").innerText(), recap);
+    if (p === j) await shot(p, "review-recap");
   }
   assert.deepEqual(errors, []);
   console.log(

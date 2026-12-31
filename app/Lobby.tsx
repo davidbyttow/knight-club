@@ -36,12 +36,13 @@ import {
   type Mode,
   type Summary,
 } from "../lib/chess";
-import { BotStats, HintTotal } from "./Stats";
+import { BotStats } from "./Stats";
 import { Avatar, PlayerName, usePlayerStatus, StatsLink } from "./Art";
 import { BotAvatar, BotPicker, type StartBot } from "./Bots";
 import type { BotMatch } from "../lib/bots";
 import { hintTerms, type HintLimit } from "../lib/hints";
 import { HintPicker } from "./HintPicker";
+import { HintRecap } from "./HintRecap";
 
 export type Actions = { data: ClubData; busy: boolean; send: (cmd: Command) => Promise<unknown> };
 
@@ -454,9 +455,8 @@ export function Standings({
               <span title="Losses">L</span>
             </>
           )}
-          <span title="Hints used">Hints</span>
         </div>
-        {rows.map(({ name, wins, draws, losses, best, hintsUsed }, i) => (
+        {rows.map(({ name, wins, draws, losses, best }, i) => (
           <StatsLink key={name} name={name} className="table-row">
             <span>{i + 1}</span>
             <span className="identity">
@@ -473,7 +473,6 @@ export function Standings({
                 <span>{losses}</span>
               </>
             )}
-            <HintTotal count={hintsUsed} />
           </StatsLink>
         ))}
       </div>
@@ -578,6 +577,7 @@ export function GameHistory({ data, open }: { data: ClubData; open: (g: Summary)
             <small>{g.reason}</small>
           </span>
           <ChevronRight size={18} />
+          <HintRecap first={g.w} second={g.b} used={g.hintsUsed} />
         </button>
       ))}
     </section>

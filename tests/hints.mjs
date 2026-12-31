@@ -136,6 +136,12 @@ async function run(engine, phone) {
     }
     await click("Resign");
     await page.locator("dialog .primary").click();
+    assert.equal(
+      await page.locator(".game-panel .result-hints").innerText(),
+      "Hints used · David 2 · Pip 1",
+    );
+    assert.equal(await counters.count(), 0);
+    await shot("recap");
     await click("Rematch");
     await page.locator(".turn-badge.mine").waitFor();
     assert.deepEqual(await count(), [2, 2]);

@@ -1,5 +1,5 @@
 import type { Color } from "chess.js";
-import { hintLimits, hintsLeft, type HintLimit, type Hints } from "./hints";
+import { hintLimits, hintCounts, type HintLimit, type Hints } from "./hints";
 import {
   gameOver,
   modes,
@@ -109,7 +109,6 @@ export function takeBack(game: BotMatch): BotMatch | undefined {
 }
 export type BotReport = ReturnType<typeof botReport>;
 export function botReport(game: BotMatch) {
-  const { hints } = game;
   return {
     action: "bot-result" as const,
     id: game.id,
@@ -119,9 +118,7 @@ export function botReport(game: BotMatch) {
     white: game.w === game.me,
     moves: game.moves.map((m) => m.from + m.to + (m.promotion ?? "")).join(" "),
     reason: game.reason,
-    hintsUsed: hints
-      ? { w: hints.limit - hintsLeft(hints, "w"), b: hints.limit - hintsLeft(hints, "b") }
-      : null,
+    hintsUsed: hintCounts(game.hints),
   };
 }
 export type BotResult = Pick<BotMatch, "id" | "me" | "bot" | "mode" | "winner" | "reason"> & {

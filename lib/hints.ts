@@ -18,6 +18,12 @@ export function hintsLeft(hints: Hints, color: Color) {
   return hints.limit - hints.uses.filter((use) => use.color === color).length;
 }
 
+export function hintCounts(hints?: Hints) {
+  if (!hints) return null;
+  const w = hints.uses.filter((use) => use.color === "w").length;
+  return { w, b: hints.uses.length - w };
+}
+
 // A takeback can lead to a different position at the same ply. Keep the original
 // hints spent, but let the player see them again on the exact same line.
 function rankedHintsAt(game: Game, ply = game.moves.length) {

@@ -104,7 +104,7 @@ export type ClubData = {
   realtime?: { url: string; key: string; topic: string };
 };
 export const opposite = (c: Color) => (c === "w" ? "b" : "w");
-export const side = (g: Pick<Match, "w">, me: Player) => (g.w === me ? "w" : "b");
+export const side = (g: Match, me: Player) => (g.w === me ? "w" : "b");
 export const opponent = (g: Match, me: Player) => g[opposite(side(g, me))];
 export function incomingChat(g: Match, me: Player) {
   if (g.status !== "active" || (g.w !== me && g.b !== me)) return;
@@ -170,8 +170,7 @@ export function ranking(history: Summary[]) {
       const games = history.filter((g) => g.w === name || g.b === name);
       const wins = games.filter((g) => g.winner === name).length;
       const draws = games.filter((g) => !g.winner).length;
-      const hintsUsed = games.reduce((total, g) => total + (g.hintsUsed?.[side(g, name)] ?? 0), 0);
-      return { name, wins, draws, losses: games.length - wins - draws, hintsUsed };
+      return { name, wins, draws, losses: games.length - wins - draws };
     })
     .sort((a, b) => b.wins - a.wins || b.draws - a.draws || a.losses - b.losses);
 }
