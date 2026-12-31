@@ -19,10 +19,22 @@ export function hintsLeft(hints: Hints, color: Color) {
 
 // A takeback can lead to a different position at the same ply. Keep the original
 // hints spent, but let the player see them again on the exact same line.
-export function hintsAt(game: BotMatch, ply = game.moves.length) {
+function rankedHintsAt(game: BotMatch, ply = game.moves.length) {
   if (!game.hints || ply < 0) return;
   const position = line(game.moves.slice(0, ply));
   return game.hints.uses.find((use) => use.position === position)?.choices;
+}
+
+export function botHintMove(game: BotMatch) {
+  return rankedHintsAt(game)?.[0];
+}
+
+// Sort by source and destination squares for display, including saved games.
+// The bot's evaluation order never determines the labels or arrow offsets.
+export function hintsAt(game: BotMatch, ply = game.moves.length) {
+  return rankedHintsAt(game, ply)
+    ?.slice()
+    .sort((a, b) => uci(a).localeCompare(uci(b)));
 }
 
 export function playedHint(game: BotMatch, ply: number) {
@@ -38,7 +50,7 @@ export function canHint(game: BotMatch) {
     hintPreview(game.me) &&
     game.status === "active" &&
     hintsLeft(game.hints, turn(game)) > 0 &&
-    !hintsAt(game)
+    !rankedHintsAt(game)
   );
 }
 
@@ -47,7 +59,7 @@ export function botWantsHint(game: BotMatch) {
   const me = game.w === game.me ? "w" : "b";
   return (
     hintsLeft(game.hints, turn(game)) > hintsLeft(game.hints, me) &&
-    !!hintsAt(game, game.moves.length - 1)
+    !!rankedHintsAt(game, game.moves.length - 1)
   );
 }
 

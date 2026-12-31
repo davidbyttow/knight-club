@@ -28,12 +28,10 @@ function Arrow({ move, choices, faded }: { move: Ply; choices: Ply[]; faded?: bo
     return Math.atan2(cy - y, cx - x) === Math.atan2(ty - y, tx - x);
   });
   const offset = (parallel.indexOf(move) - (parallel.length - 1) / 2) * 24;
-  const kind = choices[0] === move ? "best" : "alternative";
   return (
     <g
-      className={faded ? "played" : kind}
+      className={faded ? "played" : "choice"}
       data-move={uci(move)}
-      data-alternative={kind === "alternative" || undefined}
       transform={
         offset ? `translate(${-Math.sin(angle) * offset} ${Math.cos(angle) * offset})` : undefined
       }

@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { botPly, botReport, endBot, startBot, takeBack } from "../lib/bots";
-import { botWantsHint, canHint, hintsAt, hintsLeft, playedHint, revealHints, uci } from "../lib/hints";
+import {
+  botHintMove,
+  botWantsHint,
+  canHint,
+  hintsAt,
+  hintsLeft,
+  playedHint,
+  revealHints,
+  uci,
+} from "../lib/hints";
 import { readVariation, suggestions } from "../lib/stockfish";
 
 test("hint preview defaults off and is limited to David's bot games", () => {
@@ -23,7 +32,7 @@ test("both sides can spend once per turn, only on legal suggestions, with a one-
   const white = revealHints(game, ["e2e4", "e2e4", "d2d4", "g1f3", "c2c4"], 1);
   assert.deepEqual(
     hintsAt(white)?.map((m) => m.san),
-    ["e4", "d4", "Nf3"],
+    ["d4", "e4", "Nf3"],
   );
   assert.equal(revealHints(white, ["d2d4"], 2), white);
   assert.equal(hintsLeft(white.hints!, "w"), 0);
@@ -46,6 +55,21 @@ test("both sides can spend once per turn, only on legal suggestions, with a one-
   assert.equal(hintsAt(branch), undefined);
   assert.equal(playedHint(branch, 1), undefined);
   assert.equal(botWantsHint(branch), false);
+});
+
+test("changing the engine ranking cannot reveal a favorite in the UI or change arrow placement", () => {
+  const game = startBot("David", "Pip", "b", "Untimed", 0, 1);
+  for (const ranking of [
+    ["e2e4", "e2e3", "d2d4"],
+    ["d2d4", "e2e3", "e2e4"],
+  ]) {
+    const shown = revealHints(game, ranking, 1);
+    const display = ["d2d4", "e2e3", "e2e4"];
+    assert.deepEqual(hintsAt(shown)?.map(uci), display);
+    assert.equal(uci(botHintMove(shown)!), ranking[0]);
+    const next = botPly(shown, { from: "e2", to: "e3" }, 2);
+    assert.deepEqual(playedHint(next, 1)?.choices.map(uci), display);
+  }
 });
 
 test("Black's hint does not start the clock, restart a timer or outlive the game", () => {
@@ -101,6 +125,11 @@ test("Stockfish MultiPV keeps competitive root moves and prioritizes forced mate
     readVariation("info depth 18 seldepth 20 multipv 1 score mate 1 nodes 303 pv d8h4"),
   );
   assert.deepEqual(suggestions("d8h4", variations), ["d8h4"]);
+  variations.set(
+    2,
+    readVariation("info depth 18 seldepth 20 multipv 2 score mate 1 nodes 305 pv d8d1"),
+  );
+  assert.deepEqual(suggestions("d8h4", variations), ["d8h4", "d8d1"]);
   assert.equal(
     readVariation("info depth 18 seldepth 21 multipv 1 score cp 29 lowerbound nodes 304 pv e2e4"),
     undefined,

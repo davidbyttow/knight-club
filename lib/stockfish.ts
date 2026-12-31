@@ -24,18 +24,14 @@ export function suggestions(best: string, variations: Map<number, Analysis>) {
   const first = variations.get(1);
   const result = [best];
   // Prefer a single clear win over padding out the list with inferior moves.
-  if (!first || first.move !== best || first.mate) return result;
+  if (!first || first.move !== best) return result;
   for (const rank of [2, 3]) {
     const other = variations.get(rank);
     // A timed search may finish one depth earlier for the second and third lines.
-    if (
-      other &&
-      Math.abs(other.depth - first.depth) <= 1 &&
-      !other.mate &&
-      other.score >= first.score - 65
-    ) {
+    if (!other || Math.abs(other.depth - first.depth) > 1 || other.mate !== first.mate) continue;
+    // Include equally quick mates, but never compare a mate distance to a pawn score.
+    if (first.mate ? other.score === first.score : other.score >= first.score - 65)
       result.push(other.move);
-    }
   }
   return result;
 }

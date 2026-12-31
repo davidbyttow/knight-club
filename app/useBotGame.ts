@@ -14,7 +14,14 @@ import {
 } from "../lib/bots";
 import { soundMove } from "./sounds";
 import { analyze } from "../lib/stockfish";
-import { botWantsHint, canHint, hintPreview, hintsAt, revealHints, type HintLimit } from "../lib/hints";
+import {
+  botHintMove,
+  botWantsHint,
+  canHint,
+  hintPreview,
+  revealHints,
+  type HintLimit,
+} from "../lib/hints";
 import { request, RequestError } from "./useClub";
 
 const key = (me: Player) => "bot-game-v1-" + me;
@@ -168,7 +175,7 @@ export function useBotGame(
         const moves = position.moves({ verbose: true });
         respond(moves.find((m) => m.san.endsWith("#")) ?? moves.find((m) => m.captured) ?? moves[0]);
       };
-      const suggested = hintsAt(game)?.[0];
+      const suggested = botHintMove(game);
       if (suggested) {
         // Give the player time to see the bot's options before it picks the top move.
         respond(suggested, 1500);

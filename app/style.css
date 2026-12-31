@@ -350,10 +350,6 @@ nav [aria-current]:after {
   opacity: 0.9;
   filter: drop-shadow(0 1px 2px #472900b3);
 }
-.hint-arrows [data-alternative] {
-  color: #25b6ed;
-  opacity: 0.78;
-}
 .hint-arrows .played {
   opacity: 0.36;
 }
@@ -1116,10 +1112,6 @@ button.hint-count:enabled:active {
   border-radius: 7px;
   color: #ffbe68;
   background: #493724;
-}
-.hint-line b + b {
-  color: #7dd7ff;
-  background: #223e49;
 }
 @media (prefers-reduced-motion: no-preference) {
   .hint-count .lucide-loader-circle {

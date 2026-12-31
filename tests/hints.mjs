@@ -41,7 +41,25 @@ async function run(engine, phone) {
     const counters = page.locator(".seat .hint-count");
     const hint = page.locator("button.hint-count");
     const count = async () => (await counters.allTextContents()).map((t) => Number(t.trim().slice(-1)));
-    const best = page.locator(".hint-arrows .best");
+    const choices = page.locator(".hint-arrows .choice");
+    const visibleMoves = async () => {
+      await choices.first().waitFor();
+      const moves = await choices.evaluateAll((els) => els.map((el) => el.dataset.move));
+      assert.ok(moves.length >= 1 && moves.length <= 3);
+      assert.deepEqual(moves, [...new Set(moves)].sort());
+      const labels = page.locator(".hint-line b");
+      assert.equal(await labels.count(), moves.length);
+      for (const elements of [choices, labels]) {
+        const styles = await elements.evaluateAll((els) =>
+          els.map((el) => {
+            const style = getComputedStyle(el);
+            return [style.color, style.opacity, style.backgroundColor, style.fontWeight].join(" ");
+          }),
+        );
+        assert.equal(new Set(styles).size, 1);
+      }
+      return moves;
+    };
     const trace = page.locator(".hint-arrows .played");
     const square = (sq) => page.locator('[data-square="' + sq + '"]');
     const picker = page.getByRole("group", { name: "Hints per player" });
@@ -66,49 +84,46 @@ async function run(engine, phone) {
     assert.equal(searches, 0);
     await hint.click();
     assert.ok(await hint.isDisabled());
-    await best.waitFor();
-    const first = await best.getAttribute("data-move");
-    assert.match(first, /^[a-h][12][a-h][34]$/);
+    const options = await visibleMoves();
+    const selected = options.at(-1);
+    assert.match(selected, /^[a-h][12][a-h][34]$/);
     assert.deepEqual(await count(), [2, 1]);
     assert.ok(await hint.isDisabled());
-    assert.ok((await page.locator(".hint-arrows .alternative").count()) <= 2);
     await shot("choices");
     await click("Flip board");
     assert.ok(await page.locator(".hint-arrows > g").getAttribute("transform"));
     await click("Flip board");
     await sign();
-    await best.waitFor();
-    assert.equal(await best.getAttribute("data-move"), first);
+    assert.deepEqual(await visibleMoves(), options);
     assert.deepEqual(await count(), [2, 1]);
     if (phone) {
-      await square(first.slice(0, 2)).tap();
-      await square(first.slice(2)).tap();
+      await square(selected.slice(0, 2)).tap();
+      await square(selected.slice(2)).tap();
     } else {
-      await square(first.slice(0, 2)).dragTo(square(first.slice(2)));
+      await square(selected.slice(0, 2)).dragTo(square(selected.slice(2)));
     }
     await trace.waitFor();
-    assert.equal(await trace.getAttribute("data-move"), first);
+    assert.equal(await trace.getAttribute("data-move"), selected);
     assert.ok(await hint.isDisabled());
-    await best.waitFor();
+    const replies = await visibleMoves();
     assert.deepEqual(await count(), [1, 1]);
-    const reply = await best.getAttribute("data-move");
     await shot("bot");
     await page.locator(".turn-badge.mine").waitFor();
-    assert.equal(await trace.getAttribute("data-move"), reply);
-    assert.equal(await best.count(), 0);
+    assert.ok(replies.includes(await trace.getAttribute("data-move")));
+    assert.equal(await choices.count(), 0);
     assert.ok(await hint.isEnabled());
     await shot("trace");
     await click("Previous");
     assert.ok(await hint.isDisabled());
-    assert.equal(await best.getAttribute("data-move"), reply);
+    assert.deepEqual(await visibleMoves(), replies);
     await click("Back to live");
     await hint.click();
-    await best.waitFor();
+    await visibleMoves();
     assert.deepEqual(await count(), [1, 0]);
     assert.ok(await hint.isDisabled());
     if (!phone) {
       await click("Undo");
-      assert.equal(await best.getAttribute("data-move"), first);
+      assert.deepEqual(await visibleMoves(), options);
       assert.deepEqual(await count(), [1, 0]);
     }
     await click("Resign");

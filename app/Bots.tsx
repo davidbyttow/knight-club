@@ -98,11 +98,11 @@ export function BotPicker({ start, previewHints }: { start: StartBot; previewHin
           </div>
           {hints > 0 && (
             <p className="hint-note">
-              Tap the bulb for up to three{" "}
+              Tap the bulb for up to three unranked moves from{" "}
               <a href="/stockfish/NOTICE.txt" target="_blank" rel="noreferrer">
                 Stockfish
-              </a>{" "}
-              moves. Both sides see the arrows. {bot} uses a hint after you do.
+              </a>
+              . Both sides see the arrows. {bot} uses a hint after you do.
             </p>
           )}
         </>

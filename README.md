@@ -62,7 +62,7 @@ The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a bro
 
 ### Hint preview
 
-David can try **Hints per player** in bot games. It starts **Off**. Pick 1, 2 or 3 to give each side that many hints. Tap the lightbulb beside your name on your turn. Gold shows the best move and blue shows up to two close alternatives. Both sides see the arrows. If you follow one, that arrow stays faintly visible through the other side’s turn.
+David can try **Hints per player** in bot games. It starts **Off**. Pick 1, 2 or 3 to give each side that many hints. Tap the lightbulb beside your name on your turn. Both sides see up to three good moves with identical orange arrows. The list follows board coordinates and gives no ranking. Choose any move you like. If you follow a suggestion, its arrow stays faintly visible through the other side’s turn.
 
 For the preview, the bot uses one of its own hints after you use yours. It shows its choices briefly and plays the top move. The clocks keep running. Failed searches cost nothing. Undo keeps spent hints and restores the suggestions if you return to the same position. Rematches reset both counters.
 
