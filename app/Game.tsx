@@ -281,6 +281,7 @@ export function Game({
     undo?: () => void;
     hint?: () => void;
     hintStatus?: "thinking" | "failed";
+    retryBot?: () => void;
     quick?: (action: QuickAction) => void;
     requestTakeback?: () => void;
     replyTakeback?: (action: TakebackReply, requestId: string) => void;
@@ -527,7 +528,14 @@ export function Game({
           <div className="turn-info">
             <p aria-live="polite">
               {lookingBack && !finished && <span className="viewing-move">{positionLabel} · </span>}
-              {premove ? (
+              {controls.retryBot ? (
+                <>
+                  IM couldn’t move.{" "}
+                  <button className="link" onClick={controls.retryBot}>
+                    Retry
+                  </button>
+                </>
+              ) : premove ? (
                 <button
                   type="button"
                   className="cancel-premove"

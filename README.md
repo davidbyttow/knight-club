@@ -54,11 +54,13 @@ Knight Club checks the move again after your opponent replies. If it’s legal, 
 
 ## Play a bot
 
-Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium) or **Nova** (hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Clocks start on White’s first move, including when the bot plays White. Rematches swap colors.
+Sign in and select **Play → Bots**. Choose **Pip** (easy), **Bolt** (medium), **Nova** (hard) or **IM** (extra hard), then pick White, Black or Random. In an untimed game, **Undo** takes you back to your last turn. For blitz, choose **3 + 2** or **5 + 3**. Clocks start on White’s first move, including when the bot plays White. Rematches swap colors.
+
+**IM** stands for International Master. It uses Stockfish 19 Lite with a [target strength of 2000 Elo](https://github.com/official-stockfish/Stockfish/wiki/UCI-Protocol-and-Stockfish-Commands#uci_elo). The figure is an estimate. Actual strength varies with the device, position and time available. IM keeps its engine ready between turns and uses a separate full-strength search for hints.
 
 An active bot game stays in the current browser tab through a refresh. A friend’s invitation pauses it. Decline the invitation or finish the friend match and close the result to resume. You can replay the bot game on its result screen. Completed bot games appear in **Leaderboard → Against bots** and in each player’s stats. They do not affect friend rankings or send push notifications. The browser queues results until it can sync. The server replays submitted moves and records each result once, with the time it arrived. Earlier practice games that ended before tracking began have no saved record.
 
-The [chess engine](https://github.com/josefjadrny/js-chess-engine) runs in a browser worker. The app checks moves and game outcomes with chess.js.
+Pip, Bolt and Nova use [js-chess-engine](https://github.com/josefjadrny/js-chess-engine). All four bots run in browser workers. The app checks moves and game outcomes with chess.js.
 
 ## Hints
 
@@ -114,7 +116,8 @@ Run `npm run test:install` to check the public guide, device controls, copy link
 
 The multiplayer tests require an isolated local database. They check that the connection string in `.env.local` uses the project's `.private` directory as its Unix socket host. The predev script can restart an existing cluster at `.private/pg` on port 55473. Use separate test credentials and push keys. For the browser and presence suites, start the local server with `VAPID_PUBLIC_KEY="" npm run dev` so those sessions do not need push subscriptions. Use the normal local keys for the push suite.
 
-- `npm run test:bots` plays all three bots in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
+- `npm run test:bots` plays Pip, Bolt and Nova in desktop and mobile layouts with a simulated club session. It checks engine replies, undo, clock choices, interruptions, rematches and reloading.
+- `npm run test:im` plays IM in Chromium and mobile WebKit with a simulated club session. It checks the Stockfish rating setting, engine replies, recovery, hints, rematches and result reporting.
 - `npm run test:hints` exercises the Stockfish worker, arrows and counters in Chromium and mobile WebKit with a simulated club session.
 - `npm run test:friend-hints` checks the server engine and two live boards against the isolated local database with push disabled. It covers shared arrows, simultaneous requests, rematches, blocked moves during analysis and per-game recaps.
 - `npm run test:alerts` checks required notification setup and recovery with simulated browser permissions.

@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { Bot as Robot, Check, Shuffle, Swords } from "lucide-react";
 import type { Color } from "chess.js";
-import { bots, difficulty, type Bot, type BotMode } from "../lib/bots";
+import { bots, difficulty, imElo, type Bot, type BotMode } from "../lib/bots";
 import type { HintLimit } from "../lib/hints";
 import { HintPicker } from "./HintPicker";
 
+const colorsByBot = {
+  Pip: ["#75ddc2", "#278672"],
+  Bolt: ["#ffc364", "#ca662e"],
+  Nova: ["#b8a1ff", "#7056bf"],
+  IM: ["#ff877e", "#b54254"],
+};
+
 export function BotAvatar({ name }: { name: Bot }) {
   const pip = name === "Pip",
-    bolt = name === "Bolt";
-  const shell = pip ? "#75ddc2" : bolt ? "#ffc364" : "#b8a1ff";
-  const shade = pip ? "#278672" : bolt ? "#ca662e" : "#7056bf";
+    bolt = name === "Bolt",
+    im = name === "IM";
+  const [shell, shade] = colorsByBot[name];
   return (
     <span className={"avatar robot " + name} aria-hidden>
       <svg viewBox="0 0 64 64" fill="none">
@@ -21,7 +28,7 @@ export function BotAvatar({ name }: { name: Bot }) {
         ) : bolt ? (
           <path d="M19 19 12 5l17 11h6L52 5l-7 14" fill={shell} />
         ) : (
-          <path d="m31 2 4 7 7 3-7 3-4 7-3-7-7-3 7-3z" fill="#f2e8ff" />
+          !im && <path d="m31 2 4 7 7 3-7 3-4 7-3-7-7-3 7-3z" fill="#f2e8ff" />
         )}
         <rect x="3" y="27" width="58" height="17" rx="6" fill={shade} />
         <rect x="8" y="16" width="48" height="40" rx={bolt ? 10 : 17} fill={shade} />
@@ -36,6 +43,13 @@ export function BotAvatar({ name }: { name: Bot }) {
           />
         ) : bolt ? (
           <path d="m18 29 11 3-3 5h-5Zm28 0-11 3 3 5h5Z" fill={shell} />
+        ) : im ? (
+          <>
+            <path d="M16 5l9 6 7-10 7 10 9-6-4 14H20Z" fill="#ffdb79" />
+            <path d="M21 18h22" stroke="#d58d37" strokeWidth="3" strokeLinecap="round" />
+            <path d="m17 29 12 3-2 5h-6Zm30 0-12 3 2 5h6Z" fill="#ffdb79" />
+            <path d="m32 9 3 4-3 4-3-4Z" fill="#ae3247" />
+          </>
         ) : (
           <>
             <circle cx="24" cy="33" r="5" fill={shell} />
@@ -58,10 +72,18 @@ export function BotPicker({ start }: { start: StartBot }) {
   const [hints, setHints] = useState<HintLimit>(0);
   return (
     <div className="bot-picker">
-      <h3>Opponent</h3>
+      <h3 className="opponent-heading">
+        Opponent
+        {bot === "IM" && <span className="im-rating">International Master · ≈{imElo} Elo</span>}
+      </h3>
       <div className="choices robots">
         {bots.map((name) => (
-          <button key={name} aria-pressed={bot === name} onClick={() => choose(name)}>
+          <button
+            key={name}
+            aria-pressed={bot === name}
+            onClick={() => choose(name)}
+            title={name === "IM" ? "International Master · Estimated " + imElo + " Elo" : undefined}
+          >
             <BotAvatar name={name} />
             {name}
             <small>{difficulty[name]}</small>

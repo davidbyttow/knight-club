@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
 import { scoreBotGame } from "../lib/botResults";
-import { botReport, botPly, bots, endBot, startBot, takeBack } from "../lib/bots";
+import { botReport, botPly, classicBots, endBot, startBot, takeBack } from "../lib/bots";
 import { chooseMove } from "../lib/botEngine";
 import { remaining, replay, runningClock, turn } from "../lib/chess";
 
-test("all three bots play both colors and take a forced mate", () => {
-  for (const bot of bots) {
+test("classic bots play both colors and take a forced mate", () => {
+  for (const bot of classicBots) {
     const b = new Chess();
     for (let i = 0; i < 10 && !b.isGameOver(); i++) b.move(chooseMove(b.fen(), bot));
     assert.ok(b.history().length > 1);

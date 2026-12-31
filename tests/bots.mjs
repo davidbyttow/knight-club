@@ -72,7 +72,7 @@ async function play(mobile) {
   await sign();
   assert.equal(await p.evaluate(() => window.botReplies.length), 0);
   await click("Bots");
-  assert.equal(await p.locator(".robots button").count(), 3);
+  assert.equal(await p.locator(".robots button").count(), 4);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await click("Play Pip");
   await myTurn();

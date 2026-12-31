@@ -25,9 +25,9 @@ export function BotStats({ data }: { data: ClubData }) {
       <div className="bot-scores">
         <span>Player</span>
         {bots.map((bot) => (
-          <span key={bot}>
+          <span key={bot} title={bot + " · " + difficulty[bot]}>
             <BotAvatar name={bot} />
-            {difficulty[bot]}
+            {bot === "IM" ? bot : difficulty[bot]}
           </span>
         ))}
       </div>

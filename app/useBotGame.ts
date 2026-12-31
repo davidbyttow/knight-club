@@ -13,8 +13,8 @@ import {
   type BotMode,
 } from "../lib/bots";
 import { soundMove } from "./sounds";
-import { analyze } from "../lib/stockfish";
-import { botHintMove, botWantsHint, canHint, revealHints, type HintLimit } from "../lib/hints";
+import { analyze, createIMEngine } from "../lib/stockfish";
+import { botHintMove, botWantsHint, canHint, revealHints, uci, type HintLimit } from "../lib/hints";
 import { request, RequestError } from "./useClub";
 
 const key = (me: Player) => "bot-game-v1-" + me;
@@ -86,9 +86,13 @@ export function useBotGame(
   refresh: () => void,
 ) {
   const [local, set] = useState<BotMatch>();
+  const [im] = useState(createIMEngine);
+  const [engineError, setEngineError] = useState<BotMatch>();
   const [paused, pause] = useState<number>();
   const [hintRequest, setHintRequest] = useState<{ game: BotMatch; failed: boolean }>();
   const game = me && local?.me === me ? local : undefined;
+  const retryNeeded = !!game && engineError === game;
+  useEffect(() => im.close, [im, game?.id, game?.status, interrupted]);
   const failed = !!game && hintRequest?.game === game && hintRequest.failed;
   const analyzing = !!game && !failed && (hintRequest?.game === game || botWantsHint(game));
   useEffect(() => {
@@ -147,7 +151,7 @@ export function useBotGame(
         if (next === game) setHintRequest({ game, failed: true });
         else set((current) => (current === game ? next : current));
       });
-    } else if (game[color] === game.bot) {
+    } else if (game[color] === game.bot && !retryNeeded) {
       const position = replay(game.moves);
       const started = performance.now();
       const respond = (step: Step, delay = 550) => {
@@ -171,6 +175,19 @@ export function useBotGame(
       if (suggested) {
         // Give the player time to see the bot's options before it picks the top move.
         respond(suggested, 1500);
+      } else if (game.bot === "IM") {
+        const budget =
+          game.mode === "Untimed"
+            ? 1100
+            : Math.max(100, Math.min(1100, Math.floor(remaining(game, color, Date.now()) / 8)));
+        cancelAnalysis = im.move(game.moves, budget, (best) => {
+          const move = position.moves({ verbose: true }).find((m) => uci(m) === best);
+          if (move) respond(move, Math.min(550, budget));
+          else {
+            im.close();
+            setEngineError(game);
+          }
+        });
       } else {
         try {
           worker = new Worker(new URL("./bot.worker.ts", import.meta.url));
@@ -189,7 +206,7 @@ export function useBotGame(
       clearTimeout(reply);
       clearTimeout(deadline);
     };
-  }, [game, interrupted, paused, analyzing]);
+  }, [game, interrupted, paused, analyzing, im, retryNeeded]);
 
   function start(bot: Bot, color: Color, mode: BotMode, hints: HintLimit = 0) {
     if (!me) return;
@@ -203,6 +220,7 @@ export function useBotGame(
     local: game,
     game: interrupted ? undefined : game,
     start,
+    retryBot: retryNeeded ? () => setEngineError(undefined) : undefined,
     hintStatus: analyzing ? ("thinking" as const) : failed ? ("failed" as const) : undefined,
     hint:
       game && game[turn(game)] === me && canHint(game) && !analyzing && !interrupted

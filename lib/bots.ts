@@ -14,9 +14,12 @@ import {
   type Step,
 } from "./chess";
 
-export const bots = ["Pip", "Bolt", "Nova"] as const;
+export const classicBots = ["Pip", "Bolt", "Nova"] as const;
+export type ClassicBot = (typeof classicBots)[number];
+export const bots = [...classicBots, "IM"] as const;
 export type Bot = (typeof bots)[number];
-export const difficulty = { Pip: "Easy", Bolt: "Medium", Nova: "Hard" } as const;
+export const imElo = 2000;
+export const difficulty = { Pip: "Easy", Bolt: "Medium", Nova: "Hard", IM: "Extra hard" } as const;
 export const isBot = (name: string): name is Bot => bots.some((bot) => bot === name);
 export type BotMode = Exclude<Mode, "24h"> | "Untimed";
 export type BotMatch = {

@@ -1,4 +1,5 @@
 import type { Step } from "./chess";
+import { imElo } from "./bots";
 import { line } from "./hints";
 
 type Analysis = { move: string; depth: number; score: number; mate: boolean };
@@ -59,6 +60,63 @@ export function stockfishSession(
   };
 }
 
+function stockfishWorker() {
+  return new Worker("/stockfish/stockfish-19-lite-single.js");
+}
+
+// IM keeps its own engine warm across turns. Its strength setting must never
+// carry over to the independent, full-strength hint worker.
+export function createIMEngine() {
+  let worker: Worker | undefined;
+  function close() {
+    worker?.terminate();
+    worker = undefined;
+  }
+
+  function move(moves: Step[], timeMs: number, done: (uci?: string) => void) {
+    let pending = true;
+    const timer = setTimeout(() => finish(), 10000);
+    function finish(result?: string) {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(timer);
+      if (!result) close();
+      done(result);
+    }
+    try {
+      const fresh = !worker;
+      const engine = (worker ??= stockfishWorker());
+      engine.onerror = engine.onmessageerror = () => finish();
+      engine.onmessage = ({ data }: MessageEvent<string>) => {
+        if (!pending || typeof data !== "string") return;
+        if (data === "uciok") {
+          engine.postMessage("setoption name UCI_LimitStrength value true");
+          engine.postMessage("setoption name UCI_Elo value " + imElo);
+          engine.postMessage("isready");
+        } else if (data === "readyok") {
+          engine.postMessage("position startpos" + (moves.length ? " moves " + line(moves) : ""));
+          engine.postMessage("go movetime " + timeMs);
+        } else if (data.startsWith("bestmove ")) {
+          // Only bestmove includes Stockfish's Elo adjustment. The first PV
+          // can still name the unrestricted best move.
+          finish(data.split(" ")[1]);
+        }
+      };
+      engine.postMessage(fresh ? "uci" : "isready");
+    } catch {
+      finish();
+    }
+    return () => {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(timer);
+      // Undo or an interruption must discard this search, including late replies.
+      close();
+    };
+  }
+  return { move, close };
+}
+
 // A fresh, single-threaded worker per request keeps analysis off the UI thread.
 // Terminating it cancels the CPU work too, even when a move arrives mid-search.
 export function analyze(moves: Step[], done: (candidates: string[]) => void) {
@@ -76,7 +134,7 @@ export function analyze(moves: Step[], done: (candidates: string[]) => void) {
     done(result);
   }
   try {
-    const engine = new Worker("/stockfish/stockfish-19-lite-single.js");
+    const engine = stockfishWorker();
     worker = engine;
     engine.onerror = engine.onmessageerror = () => finish([]);
     const receive = stockfishSession(moves, (command) => engine.postMessage(command), finish);

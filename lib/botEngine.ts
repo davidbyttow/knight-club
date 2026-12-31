@@ -1,6 +1,6 @@
 import { ai } from "js-chess-engine";
 import { Chess } from "chess.js";
-import type { Bot } from "./bots";
+import type { ClassicBot } from "./bots";
 import type { Step } from "./chess";
 
 const strength = {
@@ -9,7 +9,7 @@ const strength = {
   Nova: { level: 4, randomness: 10 },
 } as const;
 
-export function chooseMove(fen: string, bot: Bot): Step {
+export function chooseMove(fen: string, bot: ClassicBot): Step {
   const legal = new Chess(fen).moves({ verbose: true });
   if (!legal.length) throw new Error("No legal moves");
   const { move } = ai(fen, { ...strength[bot], play: false, ttSizeMB: 4 });
